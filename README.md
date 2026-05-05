@@ -4,6 +4,14 @@ Videojuego web 2D tipo runner inspirado en Attack on Titan. El jugador controla 
 
 El proyecto esta desarrollado con HTML5, CSS3, JavaScript ES6+, Vite y Lit usando Web Components.
 
+## Documentacion academica
+
+La validacion de los temas de Web Components se encuentra en:
+
+- `docs/web-components-validacion.md`
+
+Ese documento indica donde estan implementados en el codigo los fundamentos, Custom Elements, Shadow DOM, ES Modules, HTML Templates, data binding, eventos, DOM local y personalizacion de componentes.
+
 ## Ejecucion local
 
 Instala dependencias:

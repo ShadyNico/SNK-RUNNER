@@ -4,8 +4,12 @@ import { economyService } from '../../services/economy-service.js';
 import { inputHandler, InputEvents } from '../../services/input-handler.js';
 import { appStyles } from './snk-app.styles.js';
 
+// Validacion 1.1.1, 1.2.1 y 1.2.2: SnkApp es un Web Component autonomo.
+// LitElement registra un Custom Element y renderiza su plantilla en Shadow DOM.
 export class SnkApp extends LitElement {
   static styles = appStyles;
+
+  // Validacion 1.3.2: estas propiedades reactivas hacen data binding con render().
   static properties = {
     screen: { state: true },
     finalScore: { state: true },
@@ -30,6 +34,7 @@ export class SnkApp extends LitElement {
 
   firstUpdated() { this.#playIntroMusic(); }
 
+  // Validacion 1.3.3 y 1.3.5: el componente activa listeners al entrar al DOM.
   connectedCallback() {
     super.connectedCallback();
     inputHandler.enable();
@@ -41,6 +46,7 @@ export class SnkApp extends LitElement {
     engine.addEventListener(GameEvents.STATE, this.#onState);
   }
 
+  // Validacion 1.3.5: el ciclo de vida limpia listeners al salir del DOM.
   disconnectedCallback() {
     inputHandler.removeEventListener(InputEvents.JUMP, this.#jump);
     inputHandler.removeEventListener(InputEvents.DASH, this.#dash);
@@ -52,6 +58,7 @@ export class SnkApp extends LitElement {
     super.disconnectedCallback();
   }
 
+  // Validacion 1.2.4: Lit usa HTML Templates mediante el tag html``.
   render() {
     return html`
       <audio id="bgm" src="/assets/audio/background-theme.mp3" loop preload="auto"></audio>
@@ -81,6 +88,7 @@ export class SnkApp extends LitElement {
   #renderGame() {
     return html`
       <div class="game">
+        <!-- Validacion 1.1.3: uso practico de HTML Elements personalizados. -->
         <snk-stage><snk-titan></snk-titan><snk-player></snk-player><snk-obstacles></snk-obstacles><snk-hud></snk-hud></snk-stage>
       </div>
     `;
@@ -208,6 +216,7 @@ export class SnkApp extends LitElement {
   };
 
   #playMusic(volume = 0.38, markBlocked = false) {
+    // Validacion 1.3.4: renderRoot consulta elementos dentro del DOM local.
     const audio = this.renderRoot.querySelector('#bgm');
     if (!audio) return;
     audio.volume = volume;
@@ -275,5 +284,6 @@ export class SnkApp extends LitElement {
 }
 
 if (!customElements.get('snk-app')) {
+  // Validacion 1.2.1: registro del Custom Element <snk-app>.
   customElements.define('snk-app', SnkApp);
 }

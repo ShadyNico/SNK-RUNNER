@@ -1,6 +1,8 @@
 import { css } from 'lit';
 
 export const hudStyles = css`
+  /* Validacion 1.2.2 y 1.3.6: estilos encapsulados en Shadow DOM y
+     personalizables con variables CSS por tipo de tarjeta del HUD. */
   :host {
     position: absolute;
     inset: 0;
