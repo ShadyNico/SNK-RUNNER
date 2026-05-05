@@ -1,5 +1,6 @@
 import { html, LitElement } from 'lit';
 import { engine, GameEvents, GameState } from '../../services/game-engine.js';
+import { economyService } from '../../services/economy-service.js';
 import { inputHandler, InputEvents } from '../../services/input-handler.js';
 import { appStyles } from './snk-app.styles.js';
 
@@ -9,7 +10,10 @@ export class SnkApp extends LitElement {
     screen: { state: true },
     finalScore: { state: true },
     gameOverReason: { state: true },
-    audioBlocked: { state: true }
+    audioBlocked: { state: true },
+    difficulty: { state: true },
+    economy: { state: true },
+    rewardCoins: { state: true }
   };
 
   constructor() {
@@ -18,6 +22,10 @@ export class SnkApp extends LitElement {
     this.finalScore = 0;
     this.gameOverReason = '';
     this.audioBlocked = false;
+    this.difficulty = 'soldado';
+    this.economy = economyService.getState();
+    this.rewardCoins = 0;
+    this.runId = '';
   }
 
   firstUpdated() { this.#playIntroMusic(); }
@@ -29,6 +37,7 @@ export class SnkApp extends LitElement {
     inputHandler.addEventListener(InputEvents.DASH, this.#dash);
     inputHandler.addEventListener(InputEvents.PAUSE, this.#pause);
     engine.addEventListener(GameEvents.GAME_OVER, this.#onGameOver);
+    engine.addEventListener(GameEvents.GAME_WIN, this.#onGameWin);
     engine.addEventListener(GameEvents.STATE, this.#onState);
   }
 
@@ -37,6 +46,7 @@ export class SnkApp extends LitElement {
     inputHandler.removeEventListener(InputEvents.DASH, this.#dash);
     inputHandler.removeEventListener(InputEvents.PAUSE, this.#pause);
     engine.removeEventListener(GameEvents.GAME_OVER, this.#onGameOver);
+    engine.removeEventListener(GameEvents.GAME_WIN, this.#onGameWin);
     engine.removeEventListener(GameEvents.STATE, this.#onState);
     inputHandler.disable();
     super.disconnectedCallback();
@@ -49,7 +59,7 @@ export class SnkApp extends LitElement {
       ${this.screen === 'intro' ? this.#renderIntro() : ''}
       ${this.screen === 'menu' ? this.#renderMenu() : ''}
       ${this.screen === 'paused' ? this.#renderPause() : ''}
-      ${this.screen === 'game-over' ? this.#renderGameOver() : ''}
+      ${this.screen === 'game-over' || this.screen === 'win' ? this.#renderResult() : ''}
       ${this.screen === 'ranking' ? this.#renderRanking() : ''}
       ${this.screen === 'running' || this.screen === 'paused' ? this.#renderControls() : ''}
     `;
@@ -58,11 +68,11 @@ export class SnkApp extends LitElement {
   #renderIntro() {
     return html`
       <section class="intro">
-        <video src="/assets/video/intro.mp4" autoplay muted playsinline @ended=${this.#finishIntro}></video>
+        <video src="/assets/video/intro.mp4" autoplay muted playsinline loop></video>
         <div class="intro-title">${this.#renderTitleLetters()}</div>
         <div class="intro-actions">
           ${this.audioBlocked ? html`<button @click=${this.#playIntroMusic}>Activar audio</button>` : ''}
-          <button @click=${this.#finishIntro}>Saltar intro</button>
+          <button class="start-intro" @mouseenter=${this.#playHoverSound} @focus=${this.#playHoverSound} @click=${this.#startFromIntro}>Iniciar juego</button>
         </div>
       </section>
     `;
@@ -81,7 +91,14 @@ export class SnkApp extends LitElement {
       <section class="overlay">
         <div class="menu">
           <h1 class="game-title">${this.#renderTitleLetters()}</h1>
-          <p>Corre entre las murallas, administra el gas y no dejes que el titan cierre la distancia.</p>
+          <p>Corre hasta la meta, administra el gas y no dejes que el titan cierre la distancia.</p>
+          <div class="coin-banner"><span>Tus coins</span><strong>${this.economy.coins}</strong></div>
+          <div class="difficulty" role="group" aria-label="Dificultad">
+            ${this.#renderDifficultyButton('cadete', 'Cadete')}
+            ${this.#renderDifficultyButton('soldado', 'Soldado')}
+            ${this.#renderDifficultyButton('veterano', 'Veterano')}
+          </div>
+          <snk-shop .state=${this.economy} @snk:economy-change=${this.#syncEconomy}></snk-shop>
           <div class="actions">
             <button class="primary" @click=${this.#start}>Iniciar</button>
             <button @click=${() => { this.screen = 'ranking'; }}>Ranking</button>
@@ -105,20 +122,24 @@ export class SnkApp extends LitElement {
     `;
   }
 
-  #renderGameOver() {
-    const message = {
+  #renderResult() {
+    const isWin = this.screen === 'win';
+    const message = isWin ? 'Meta alcanzada' : ({
       gas_depleted: 'Gas agotado',
       titan_caught: 'Titan en contacto',
       no_lives: 'Sin vida'
-    }[this.gameOverReason] || 'Mision fallida';
+    }[this.gameOverReason] || 'Mision fallida');
     return html`
       <section class="overlay">
         <div class="menu">
           <h2>${message}</h2>
-          <p>Puntaje final: ${this.finalScore}</p>
+          <p>${isWin ? 'Ganaste la carrera' : 'Puntaje final'}: ${this.finalScore}</p>
+          <div class="coin-banner reward"><span>Recompensa</span><strong>+${this.rewardCoins}</strong></div>
+          <div class="coin-banner"><span>Total coins</span><strong>${this.economy.coins}</strong></div>
           <snk-ranking final-score=${this.finalScore}></snk-ranking>
+          <snk-shop .state=${this.economy} @snk:economy-change=${this.#syncEconomy}></snk-shop>
           <div class="actions">
-            <button class="primary" @click=${this.#start}>Reintentar</button>
+            <button class="primary" @click=${this.#start}>${isWin ? 'Jugar otra vez' : 'Reintentar'}</button>
             <button @click=${this.#goMenu}>Menu</button>
           </div>
         </div>
@@ -141,10 +162,11 @@ export class SnkApp extends LitElement {
   }
 
   #renderControls() {
-    return html`
-      <button class="pause" @click=${this.#pause}>Pausa</button>
-      <div class="touch"><button @click=${this.#jump}>Saltar</button><button @click=${this.#dash}>Dash</button></div>
-    `;
+    return html`<button class="pause" @click=${this.#pause}>Pausa</button><div class="touch"><button @click=${this.#jump}>Saltar</button><button @click=${this.#dash}>Dash</button></div>`;
+  }
+
+  #renderDifficultyButton(value, label) {
+    return html`<button class=${this.difficulty === value ? 'selected' : ''} @click=${() => { this.difficulty = value; }}>${label}</button>`;
   }
 
   #renderTitleLetters() {
@@ -162,8 +184,10 @@ export class SnkApp extends LitElement {
   #start = () => {
     this.screen = 'running';
     this.finalScore = 0;
+    this.rewardCoins = 0;
+    this.runId = crypto.randomUUID();
     this.#playMusic(0.38);
-    engine.start();
+    engine.start(this.difficulty, this.#skillModifiers());
   };
 
   #goMenu = () => {
@@ -173,14 +197,15 @@ export class SnkApp extends LitElement {
   };
 
   #jump = () => { if (this.screen === 'running') engine.jump(); };
-
   #dash = () => { if (this.screen === 'running') engine.triggerDash(); };
-
   #pause = () => { if (this.screen === 'running' || this.screen === 'paused') engine.togglePause(); };
-
   #finishIntro = () => { this.screen = 'menu'; };
-
   #playIntroMusic = () => { this.#playMusic(0.16, true); };
+  #playHoverSound = () => { this.#playUiSound('hover'); };
+  #startFromIntro = () => {
+    this.#playUiSound('start');
+    this.#finishIntro();
+  };
 
   #playMusic(volume = 0.38, markBlocked = false) {
     const audio = this.renderRoot.querySelector('#bgm');
@@ -198,12 +223,44 @@ export class SnkApp extends LitElement {
     if (reset) audio.currentTime = 0;
   }
 
-  #onGameOver = ({ detail }) => {
-    this.finalScore = detail.finalScore;
-    this.gameOverReason = detail.reason;
+  #playUiSound(type) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(type === 'start' ? 180 : 520, now);
+    osc.frequency.exponentialRampToValueAtTime(type === 'start' ? 900 : 720, now + 0.14);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+    osc.onended = () => ctx.close();
+  }
+
+  #onGameOver = ({ detail }) => { this.#finishRun('game-over', detail.finalScore, detail.reason); };
+
+  #onGameWin = ({ detail }) => { this.#finishRun('win', detail.finalScore); };
+
+  #finishRun(screen, score, reason = '') {
+    const reward = economyService.awardRun({ runId: this.runId, score, difficulty: this.difficulty, won: screen === 'win' });
+    this.finalScore = score;
+    this.gameOverReason = reason;
+    this.rewardCoins = reward.awarded;
+    this.economy = reward.state;
     this.#pauseMusic();
-    this.screen = 'game-over';
-  };
+    this.screen = screen;
+  }
+
+  #syncEconomy = ({ detail }) => { this.economy = detail; };
+
+  #skillModifiers() {
+    return { ...economyService.getModifiers(), activeSkills: this.economy.owned };
+  }
 
   #onState = ({ detail }) => {
     if (detail.state === GameState.PAUSED) {

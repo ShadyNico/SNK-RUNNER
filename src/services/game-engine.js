@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, GameEvents, GameState } from './game-constants.js';
+import { DEFAULT_CONFIG, DIFFICULTY_CONFIGS, GameEvents, GameState } from './game-constants.js';
 
 class GameEngine extends EventTarget {
   #config = DEFAULT_CONFIG;
@@ -20,7 +20,16 @@ class GameEngine extends EventTarget {
     this.reset();
   }
 
-  start() {
+  start(difficulty = 'soldado', modifiers = {}) {
+    const preset = DIFFICULTY_CONFIGS[difficulty] ?? DIFFICULTY_CONFIGS.soldado;
+    const baseConfig = { ...DEFAULT_CONFIG, ...preset, difficulty };
+    this.#config = Object.freeze({
+      ...baseConfig,
+      gasMax: baseConfig.gasMax + (modifiers.gasMaxBonus || 0),
+      livesMax: Math.min(5, baseConfig.livesMax + (modifiers.livesBonus || 0)),
+      dashGasCost: Math.max(8, baseConfig.dashGasCost - (modifiers.dashGasDiscount || 0)),
+      targetScore: Math.round(baseConfig.targetScore * (1 - (modifiers.targetScoreReduction || 0)))
+    });
     this.reset();
     this.#state = GameState.RUNNING;
     this.#emit(GameEvents.STATE, { state: this.#state });
@@ -108,6 +117,10 @@ class GameEngine extends EventTarget {
     this.#stepTitan(dt);
     this.#stepObstacles(dt);
     this.#score += this.#speed * dt * 0.12;
+    if (this.#score >= this.#config.targetScore) {
+      this.#gameWin();
+      return;
+    }
     this.#emit(GameEvents.SCORE, { score: Math.floor(this.#score) });
     this.#emit(GameEvents.TICK, this.#snapshot());
   }
@@ -159,7 +172,7 @@ class GameEngine extends EventTarget {
     const c = this.#config;
     const p = this.#player;
     const hitX = c.playerX < item.x + item.width && c.playerX + c.playerWidth > item.x;
-    const hitY = p.y < item.height && p.y + c.playerHeight > item.y;
+    const hitY = p.y <= c.obstacleClearanceY;
     if (!hitX || !hitY) return;
     item.hit = true;
     if (p.dashFrames <= 0) this.registerCollision();
@@ -173,6 +186,14 @@ class GameEngine extends EventTarget {
     this.#emit(GameEvents.GAME_OVER, { reason, finalScore: Math.floor(this.#score) });
   }
 
+  #gameWin() {
+    if (this.#state !== GameState.RUNNING) return;
+    cancelAnimationFrame(this.#rafId);
+    this.#state = GameState.WON;
+    this.#emit(GameEvents.TICK, this.#snapshot());
+    this.#emit(GameEvents.GAME_WIN, { finalScore: Math.floor(this.#score), targetScore: this.#config.targetScore });
+  }
+
   #snapshot() {
     return {
       state: this.#state,
@@ -181,6 +202,11 @@ class GameEngine extends EventTarget {
       lives: this.#lives,
       titanGap: this.#titanGap,
       score: Math.floor(this.#score),
+      targetScore: this.#config.targetScore,
+      progress: Math.min(100, (this.#score / this.#config.targetScore) * 100),
+      difficulty: this.#config.difficulty,
+      difficultyLabel: this.#config.label,
+      activeSkills: this.#config.activeSkills ?? [],
       player: { ...this.#player },
       obstacles: this.#obstacles.map((item) => ({ ...item }))
     };

@@ -16,29 +16,41 @@ export const hudStyles = css`
     left: max(18px, env(safe-area-inset-left));
     right: max(18px, env(safe-area-inset-right));
     display: grid;
-    grid-template-columns: minmax(150px, 320px) auto auto;
+    grid-template-columns: minmax(130px, 260px) auto minmax(120px, 220px) auto;
     gap: 16px;
     align-items: start;
   }
 
   .meter {
     max-width: 320px;
+    padding: 8px 10px;
+    border: 2px solid rgba(117, 214, 255, 0.82);
+    background: rgba(0, 0, 0, 0.68);
+    box-shadow: 0 0 14px rgba(117, 214, 255, 0.22);
   }
 
   .life {
     min-width: 96px;
+    padding: 8px 10px;
+    border: 2px solid rgba(200, 56, 42, 0.86);
+    background: rgba(0, 0, 0, 0.68);
+    box-shadow: 0 0 14px rgba(200, 56, 42, 0.22);
+  }
+
+  .mission {
+    min-width: 120px;
   }
 
   .life-row {
     display: flex;
-    gap: 7px;
-    height: 20px;
+    gap: 9px;
+    height: 24px;
     align-items: center;
   }
 
   .life-row span {
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
     display: block;
     border: 2px solid #f5f2eb;
     background: rgba(0, 0, 0, 0.48);
@@ -51,15 +63,25 @@ export const hudStyles = css`
   }
 
   .label {
-    margin-bottom: 6px;
-    font-size: 11px;
+    margin-bottom: 8px;
+    font-size: 15px;
+    font-weight: 900;
     letter-spacing: 0;
     text-transform: uppercase;
-    color: #d4a017;
+    color: #f5f2eb;
+    text-shadow: 0 2px 0 #0d0d0d, 0 0 10px rgba(212, 160, 23, 0.58);
+  }
+
+  .meter .label {
+    color: #75d6ff;
+  }
+
+  .life .label {
+    color: #ff6a4f;
   }
 
   .bar {
-    height: 16px;
+    height: 20px;
     border: 2px solid #f5f2eb;
     background: rgba(0, 0, 0, 0.45);
   }
@@ -67,6 +89,11 @@ export const hudStyles = css`
   .fill {
     height: 100%;
     background: linear-gradient(90deg, #75d6ff, #f5f2eb);
+  }
+
+  .goal {
+    height: 100%;
+    background: linear-gradient(90deg, #d4a017, #f5f2eb);
   }
 
   .score {
@@ -86,6 +113,16 @@ export const hudStyles = css`
     font-size: 12px;
     text-transform: uppercase;
     opacity: 0;
+  }
+
+  .skills {
+    position: absolute;
+    left: max(18px, env(safe-area-inset-left));
+    top: max(72px, calc(env(safe-area-inset-top) + 72px));
+    font-size: 12px;
+    color: #d4a017;
+    text-transform: uppercase;
+    text-shadow: 0 2px 0 #111;
   }
 
   .danger.on {

@@ -8,7 +8,9 @@ export class SnkHud extends LitElement {
     gas: { state: true },
     lives: { state: true },
     score: { state: true },
-    titanGap: { state: true }
+    progress: { state: true },
+    titanGap: { state: true },
+    activeSkills: { state: true }
   };
 
   constructor() {
@@ -16,7 +18,9 @@ export class SnkHud extends LitElement {
     this.gas = 100;
     this.lives = 3;
     this.score = 0;
+    this.progress = 0;
     this.titanGap = 72;
+    this.activeSkills = [];
   }
 
   connectedCallback() {
@@ -40,8 +44,13 @@ export class SnkHud extends LitElement {
           <div class="label">Vida</div>
           <div class="life-row">${[1, 2, 3].map((item) => html`<span class=${item <= this.lives ? 'on' : ''}></span>`)}</div>
         </div>
+        <div class="mission">
+          <div class="label">Meta</div>
+          <div class="bar"><div class="goal" style="width:${this.progress}%"></div></div>
+        </div>
         <div class="score">${this.score}</div>
       </div>
+      ${this.activeSkills.length ? html`<div class="skills">Habilidades: ${this.activeSkills.length}</div>` : ''}
       <div class="danger ${this.titanGap < 24 ? 'on' : ''}">Titan cerca</div>
     `;
   }
@@ -50,7 +59,9 @@ export class SnkHud extends LitElement {
     this.gas = Math.max(0, Math.round(detail.gas));
     this.lives = detail.lives;
     this.score = detail.score;
+    this.progress = Math.round(detail.progress);
     this.titanGap = detail.titanGap;
+    this.activeSkills = detail.activeSkills || [];
   };
 }
 

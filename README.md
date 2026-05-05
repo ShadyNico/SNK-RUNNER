@@ -1,21 +1,36 @@
 # SNK Runner
 
-Videojuego web 2D tipo endless runner inspirado en Attack on Titan, desarrollado con Vite, Lit, Web Components, HTML5, CSS3 y JavaScript ES6+.
+Videojuego web 2D tipo runner inspirado en Attack on Titan. El jugador controla a Eren, evita obstaculos, administra gas ODM, escapa del titan y debe llegar a una meta para ganar.
 
-## Ejecutar localmente
+El proyecto esta desarrollado con HTML5, CSS3, JavaScript ES6+, Vite y Lit usando Web Components.
+
+## Ejecucion local
+
+Instala dependencias:
 
 ```bash
 npm install
+```
+
+Ejecuta el servidor de desarrollo:
+
+```bash
 npm run dev
 ```
 
-Luego abre:
+Abre el juego en:
 
 ```text
 http://127.0.0.1:5173
 ```
 
-## Build
+Para detener el servidor:
+
+```text
+Ctrl + C
+```
+
+## Build de produccion
 
 ```bash
 npm run build
@@ -25,12 +40,116 @@ npm run build
 
 - Saltar: `Espacio`, `ArrowUp`, `W` o boton tactil izquierdo.
 - Dash: `Z`, `X`, `ArrowRight` o boton tactil derecho.
-- Pausa: `Escape` o `P`.
+- Pausa: `Escape`, `P` o boton de pausa.
 
-## Caracteristicas
+## Flujo del juego
 
-- Intro con video y titulo pixel art.
-- Musica de fondo durante intro y juego.
-- Sprites animados por frames individuales para evitar recortes.
-- Sistema de vidas, gas ODM, score y ranking local.
-- Separacion entre motor de juego puro y componentes Lit.
+1. La intro muestra un video en loop.
+2. El usuario debe pulsar `Iniciar juego`; la intro no avanza sola.
+3. En el menu se selecciona dificultad.
+4. El jugador inicia la carrera.
+5. Se gana al llenar la barra de `Meta`.
+6. Se pierde si se acaba el gas, si el titan alcanza al jugador o si se pierden todas las vidas.
+
+## Dificultades
+
+El juego incluye tres niveles moderados:
+
+- `Cadete`: menor velocidad, menos obstaculos, gas mas durable y meta mas corta.
+- `Soldado`: dificultad normal.
+- `Veterano`: mayor velocidad, mas obstaculos, consumo de gas mayor y meta mas larga.
+
+## HUD
+
+El HUD muestra informacion clave durante la partida:
+
+- `Gas ODM`: recurso que baja con el tiempo y con el dash.
+- `Vida`: cantidad de golpes restantes.
+- `Meta`: progreso necesario para ganar.
+- `Score`: puntaje actual.
+- `Titan cerca`: alerta cuando el titan esta demasiado proximo.
+- `Habilidades`: cantidad de habilidades activas.
+
+## Sistema de coins
+
+Al terminar cada carrera se entregan coins segun:
+
+- puntaje obtenido
+- si se gano la carrera
+- dificultad elegida
+
+La recompensa tiene limite por dificultad para evitar ganancias exageradas:
+
+- Cadete: limite menor
+- Soldado: limite medio
+- Veterano: limite mayor
+
+El saldo aparece como `Tus coins` en el menu y como `Total coins` en la pantalla de resultado.
+
+## Tienda de habilidades
+
+Las habilidades se compran con coins y se activan automaticamente al iniciar la siguiente carrera.
+
+Habilidades disponibles:
+
+- `Tanque extra`: aumenta el gas inicial.
+- `Dash eficiente`: reduce el costo de gas del dash.
+- `Arnes reforzado`: suma una vida maxima.
+- `Ruta segura`: reduce ligeramente la meta.
+
+La tienda muestra:
+
+- costo de cada habilidad
+- estado `Activo` si ya fue comprada
+- mensaje `Faltan X` si no hay coins suficientes
+
+## Persistencia local
+
+El juego usa `localStorage` para guardar:
+
+- ranking local
+- coins
+- habilidades compradas
+- carreras ya recompensadas
+
+## Seguridad del sistema de recompensas
+
+El sistema centraliza recompensas y compras en `economy-service.js`:
+
+- valida skills existentes
+- evita comprar dos veces la misma habilidad
+- limita coins maximas
+- limita recompensa por carrera
+- evita reclamar dos veces una misma carrera dentro del flujo normal
+
+Importante: al ser un juego 100% frontend, `localStorage` no ofrece seguridad absoluta contra manipulacion local. Para una seguridad real de coins, compras y recompensas, estas operaciones deben validarse en un backend o servicio como Firebase/Firestore con reglas de seguridad.
+
+## Arquitectura
+
+```text
+src/
+  components/
+    game/      Componentes del escenario, jugador, titan y obstaculos
+    hud/       HUD de gas, vida, meta, score y alertas
+    ui/        App principal, ranking y tienda
+  services/
+    game-engine.js       Motor puro del juego
+    game-constants.js    Constantes, eventos y dificultades
+    input-handler.js     Teclado y touch
+    ranking-service.js   Ranking local
+    economy-service.js   Coins, recompensas y habilidades
+```
+
+## Assets
+
+Los recursos se encuentran en:
+
+```text
+public/assets/
+  audio/
+  backgrounds/
+  sprites/
+  video/
+```
+
+Los personajes usan frames individuales para evitar recortes visuales durante la animacion.

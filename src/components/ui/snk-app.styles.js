@@ -59,9 +59,14 @@ export const appStyles = css`
 
   .intro-actions {
     position: absolute;
-    right: 18px;
-    bottom: max(18px, env(safe-area-inset-bottom));
+    left: 50%;
+    top: 58%;
+    transform: translate(-50%, -50%);
     z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
   }
 
   .overlay {
@@ -171,6 +176,56 @@ export const appStyles = css`
     gap: 12px;
   }
 
+  .coin-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    margin: 0 0 14px;
+    padding: 0 14px;
+    border: 2px solid #d4a017;
+    background: rgba(13, 13, 13, 0.76);
+    color: #f5f2eb;
+    text-transform: uppercase;
+    box-shadow: 0 0 12px rgba(212, 160, 23, 0.24);
+  }
+
+  .coin-banner strong {
+    color: #d4a017;
+    font-size: 22px;
+  }
+
+  .coin-banner.reward strong {
+    color: #56d364;
+  }
+
+  .difficulty {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0;
+    margin: 0 0 16px;
+    border: 2px solid #f5f2eb;
+    background: rgba(13, 13, 13, 0.72);
+  }
+
+  .difficulty button {
+    min-height: 40px;
+    border: 0;
+    border-right: 2px solid #f5f2eb;
+    background: transparent;
+    color: #f5f2eb;
+    padding: 0 14px;
+  }
+
+  .difficulty button:last-child {
+    border-right: 0;
+  }
+
+  .difficulty button.selected {
+    background: #d4a017;
+    color: #0d0d0d;
+  }
+
   button {
     min-height: 48px;
     border: 2px solid #f5f2eb;
@@ -184,6 +239,32 @@ export const appStyles = css`
 
   button.primary {
     background: #c8382a;
+  }
+
+  .start-intro {
+    min-height: 68px;
+    border-color: #d4a017;
+    background: #c8382a;
+    color: #f5f2eb;
+    font-family: var(--snk-pixel-font);
+    font-size: clamp(11px, 1.8vw, 18px);
+    padding: 0 clamp(22px, 4vw, 46px);
+    box-shadow:
+      0 0 0 4px #0d0d0d,
+      0 8px 0 #5a140e,
+      0 0 24px rgba(212, 160, 23, 0.82);
+    animation: arcade-pulse 900ms steps(2) infinite;
+  }
+
+  .start-intro:hover,
+  .start-intro:focus-visible {
+    background: #d4a017;
+    color: #0d0d0d;
+    outline: 0;
+  }
+
+  @keyframes arcade-pulse {
+    50% { transform: translateY(-2px); filter: brightness(1.22); }
   }
 
   .touch {

@@ -2,7 +2,8 @@ export const GameState = Object.freeze({
   IDLE: 'idle',
   RUNNING: 'running',
   PAUSED: 'paused',
-  GAME_OVER: 'game-over'
+  GAME_OVER: 'game-over',
+  WON: 'won'
 });
 
 export const GameEvents = Object.freeze({
@@ -12,7 +13,8 @@ export const GameEvents = Object.freeze({
   SCORE: 'snk:score',
   TITAN: 'snk:titan',
   COLLISION: 'snk:collision',
-  GAME_OVER: 'snk:game-over'
+  GAME_OVER: 'snk:game-over',
+  GAME_WIN: 'snk:game-win'
 });
 
 export const InputEvents = Object.freeze({
@@ -31,6 +33,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   speedStart: 0.55,
   speedMax: 1.35,
   speedIncrement: 0.00075,
+  targetScore: 300,
   gasMax: 100,
   gasDrainRate: 0.018,
   dashGasCost: 18,
@@ -42,6 +45,40 @@ export const DEFAULT_CONFIG = Object.freeze({
   titanDangerFrames: 90,
   obstacleWidth: 8,
   obstacleHeight: 16,
+  obstacleClearanceY: 7,
   obstacleSpawnMin: 72,
   obstacleSpawnMax: 116
+});
+
+export const DIFFICULTY_CONFIGS = Object.freeze({
+  cadete: Object.freeze({
+    label: 'Cadete',
+    speedStart: 0.5,
+    speedMax: 1.18,
+    targetScore: 240,
+    gasDrainRate: 0.014,
+    titanCatchSpeed: 0.28,
+    obstacleSpawnMin: 86,
+    obstacleSpawnMax: 132
+  }),
+  soldado: Object.freeze({
+    label: 'Soldado',
+    speedStart: 0.55,
+    speedMax: 1.35,
+    targetScore: 300,
+    gasDrainRate: 0.018,
+    titanCatchSpeed: 0.35,
+    obstacleSpawnMin: 72,
+    obstacleSpawnMax: 116
+  }),
+  veterano: Object.freeze({
+    label: 'Veterano',
+    speedStart: 0.62,
+    speedMax: 1.52,
+    targetScore: 360,
+    gasDrainRate: 0.022,
+    titanCatchSpeed: 0.42,
+    obstacleSpawnMin: 62,
+    obstacleSpawnMax: 102
+  })
 });
