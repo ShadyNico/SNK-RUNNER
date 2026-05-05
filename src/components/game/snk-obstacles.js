@@ -1,0 +1,41 @@
+import { html, LitElement } from 'lit';
+import { engine, GameEvents } from '../../services/game-engine.js';
+import { obstacleStyles } from './snk-obstacles.styles.js';
+
+export class SnkObstacles extends LitElement {
+  static styles = obstacleStyles;
+  static properties = {
+    obstacles: { state: true }
+  };
+
+  constructor() {
+    super();
+    this.obstacles = [];
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    engine.addEventListener(GameEvents.TICK, this.#onTick);
+  }
+
+  disconnectedCallback() {
+    engine.removeEventListener(GameEvents.TICK, this.#onTick);
+    super.disconnectedCallback();
+  }
+
+  render() {
+    return html`
+      ${this.obstacles.map((item) => html`
+        <div class="obstacle" style="left:${item.x}%;"></div>
+      `)}
+    `;
+  }
+
+  #onTick = ({ detail }) => {
+    this.obstacles = detail.obstacles;
+  };
+}
+
+if (!customElements.get('snk-obstacles')) {
+  customElements.define('snk-obstacles', SnkObstacles);
+}

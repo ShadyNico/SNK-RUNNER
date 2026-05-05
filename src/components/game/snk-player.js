@@ -1,0 +1,60 @@
+import { html, LitElement } from 'lit';
+import { engine, GameEvents } from '../../services/game-engine.js';
+import { playerStyles } from './snk-player.styles.js';
+
+export class SnkPlayer extends LitElement {
+  static styles = playerStyles;
+  static properties = {
+    y: { state: true },
+    isGrounded: { state: true },
+    isDashing: { state: true },
+    dashOffset: { state: true },
+    frame: { state: true }
+  };
+
+  constructor() {
+    super();
+    this.y = 0;
+    this.isGrounded = true;
+    this.isDashing = false;
+    this.dashOffset = 0;
+    this.frame = 0;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    engine.addEventListener(GameEvents.TICK, this.#onTick);
+  }
+
+  disconnectedCallback() {
+    engine.removeEventListener(GameEvents.TICK, this.#onTick);
+    super.disconnectedCallback();
+  }
+
+  render() {
+    const mode = this.isDashing ? 'dash' : this.isGrounded ? 'run' : 'jump';
+    return html`
+      <div class="rig" style="transform: translateX(${this.dashOffset}vw) translateY(-${this.y * 0.62}vh);">
+        <img class="sprite ${mode}" src=${this.#spriteSrc(mode)} alt="" />
+        <div class="gas"></div>
+      </div>
+    `;
+  }
+
+  #onTick = ({ detail }) => {
+    this.y = detail.player.y;
+    this.isGrounded = detail.player.isGrounded;
+    this.isDashing = detail.player.dashFrames > 0;
+    this.dashOffset = this.isDashing ? Math.min(12, detail.player.dashFrames * 0.55) : 0;
+    this.frame = Math.floor(performance.now() / (this.isDashing ? 70 : 95));
+  };
+
+  #spriteSrc(mode) {
+    const frames = { run: 8, jump: 5, dash: 5 };
+    return `/assets/sprites/frames/eren-${mode}/frame-${this.frame % frames[mode]}.png`;
+  }
+}
+
+if (!customElements.get('snk-player')) {
+  customElements.define('snk-player', SnkPlayer);
+}
