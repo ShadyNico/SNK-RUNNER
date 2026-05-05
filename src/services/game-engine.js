@@ -200,6 +200,7 @@ class GameEngine extends EventTarget {
       speed: this.#speed,
       gas: this.#gas,
       lives: this.#lives,
+      livesMax: this.#config.livesMax,
       titanGap: this.#titanGap,
       score: Math.floor(this.#score),
       targetScore: this.#config.targetScore,
