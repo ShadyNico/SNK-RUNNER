@@ -176,6 +176,63 @@ export const appStyles = css`
     gap: 12px;
   }
 
+  .auth-menu {
+    width: min(480px, 100%);
+  }
+
+  .auth-form {
+    display: grid;
+    gap: 12px;
+  }
+
+  .auth-form label {
+    display: grid;
+    gap: 6px;
+    color: #d4a017;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .auth-form input {
+    min-height: 46px;
+    min-width: 0;
+    border: 2px solid #f5f2eb;
+    background: rgba(13, 13, 13, 0.86);
+    color: #f5f2eb;
+    font: 800 16px/1 var(--snk-ui-font);
+    padding: 0 12px;
+  }
+
+  .auth-error {
+    margin: 0;
+    color: #ff6a4f;
+    font-size: 13px;
+  }
+
+  .session-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    min-height: 42px;
+    margin: 0 0 12px;
+    padding: 0 8px 0 14px;
+    border: 2px solid rgba(245, 242, 235, 0.82);
+    background: rgba(13, 13, 13, 0.76);
+    text-transform: uppercase;
+  }
+
+  .session-banner strong {
+    color: #75d6ff;
+  }
+
+  .session-banner button {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
   .coin-banner {
     display: inline-flex;
     align-items: center;

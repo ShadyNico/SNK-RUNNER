@@ -21,6 +21,12 @@ export const shopStyles = css`
     color: rgba(245, 242, 235, 0.76);
   }
 
+  .error {
+    margin: 0 0 10px;
+    color: #ff6a4f;
+    font-size: 12px;
+  }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));

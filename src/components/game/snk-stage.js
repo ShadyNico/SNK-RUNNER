@@ -9,8 +9,6 @@ const PARALLAX_LAYERS = [
   { id: 'ground', factor: 0.52 }
 ];
 
-// Validacion 1.3.4: escenario basado en DOM local; expone un slot para
-// componer otros Web Components sin perder encapsulamiento.
 export class SnkStage extends LitElement {
   static styles = stageStyles;
   static properties = {
@@ -59,6 +57,5 @@ export class SnkStage extends LitElement {
 }
 
 if (!customElements.get('snk-stage')) {
-  // Validacion 1.2.1: registro del Custom Element <snk-stage>.
   customElements.define('snk-stage', SnkStage);
 }

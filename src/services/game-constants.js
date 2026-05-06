@@ -45,9 +45,19 @@ export const DEFAULT_CONFIG = Object.freeze({
   titanDangerFrames: 90,
   obstacleWidth: 8,
   obstacleHeight: 16,
-  obstacleClearanceY: 7,
+  obstacleHitboxOffsetX: 2.1,
+  obstacleHitboxWidth: 4.1,
+  obstacleClearanceY: 4.8,
+  barrelBreakFrames: 18,
   obstacleSpawnMin: 72,
-  obstacleSpawnMax: 116
+  obstacleSpawnMax: 116,
+  platformWidth: 24,
+  platformHeight: 4,
+  platformMinY: 16,
+  platformMaxY: 28,
+  gasPickupWidth: 7,
+  gasPickupHeight: 10,
+  gasPickupAmount: 24
 });
 
 export const DIFFICULTY_CONFIGS = Object.freeze({

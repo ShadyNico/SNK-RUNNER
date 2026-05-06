@@ -51,7 +51,8 @@ export class SnkPlayer extends LitElement {
 
   #spriteSrc(mode) {
     const frames = { run: 8, jump: 5, dash: 5 };
-    return `/assets/sprites/frames/eren-${mode}/frame-${this.frame % frames[mode]}.png`;
+    const frame = this.frame % frames[mode];
+    return `/assets/sprites/frames/eren-${mode}/frame-${frame}.png`;
   }
 }
 

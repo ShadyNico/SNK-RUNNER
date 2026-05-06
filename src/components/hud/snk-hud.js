@@ -2,8 +2,6 @@ import { html, LitElement } from 'lit';
 import { engine, GameEvents } from '../../services/game-engine.js';
 import { hudStyles } from './snk-hud.styles.js';
 
-// Validacion 1.3.2 y 1.3.6: HUD autonomo con data binding para gas,
-// vida y meta; su apariencia se personaliza en snk-hud.styles.js.
 export class SnkHud extends LitElement {
   static styles = hudStyles;
   static properties = {
@@ -31,7 +29,6 @@ export class SnkHud extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    // Validacion 1.3.3: listener del motor para actualizar el DOM reactivo.
     engine.addEventListener(GameEvents.TICK, this.#onTick);
   }
 
@@ -54,7 +51,6 @@ export class SnkHud extends LitElement {
         </div>
         <div class="mission hud-card hud-card--mission">
           <div class="mission-head">
-            <!-- Validacion 1.2.4: template dinamico para letras pixeladas de META. -->
             <div class="label label--pixel" aria-label="Meta">
               ${['M', 'E', 'T', 'A'].map((letter) => html`<span>${letter}</span>`)}
             </div>
@@ -83,6 +79,5 @@ export class SnkHud extends LitElement {
 }
 
 if (!customElements.get('snk-hud')) {
-  // Validacion 1.2.1: registro del Custom Element <snk-hud>.
   customElements.define('snk-hud', SnkHud);
 }

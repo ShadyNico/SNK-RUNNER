@@ -52,6 +52,11 @@ export const rankingStyles = css`
     text-align: right;
   }
 
+  td:nth-child(n + 3),
+  th:nth-child(n + 3) {
+    text-align: right;
+  }
+
   .empty {
     color: rgba(245, 242, 235, 0.72);
   }

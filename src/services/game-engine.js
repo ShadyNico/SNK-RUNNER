@@ -14,6 +14,7 @@ class GameEngine extends EventTarget {
   #titanGap = 72;
   #dangerFrames = 0;
   #spawnDistance = 90;
+  #spawnCount = 0;
 
   constructor() {
     super();
@@ -67,14 +68,16 @@ class GameEngine extends EventTarget {
     this.#titanGap = c.titanStartGap;
     this.#dangerFrames = 0;
     this.#spawnDistance = c.obstacleSpawnMin;
+    this.#spawnCount = 0;
     this.#obstacles = [];
-    this.#player = { y: c.groundY, vy: 0, isGrounded: true, dashFrames: 0 };
+    this.#player = { y: c.groundY, vy: 0, isGrounded: true, dashFrames: 0, platformId: null };
   }
 
   jump() {
     if (this.#state !== GameState.RUNNING || !this.#player.isGrounded) return false;
     this.#player.vy = this.#config.jumpVelocity;
     this.#player.isGrounded = false;
+    this.#player.platformId = null;
     return true;
   }
 
@@ -127,12 +130,15 @@ class GameEngine extends EventTarget {
 
   #stepPlayer(dt) {
     const p = this.#player;
+    const previousY = p.y;
     p.y += p.vy * dt;
     p.vy -= this.#config.gravity * dt;
+    this.#resolvePlatformLanding(previousY);
     if (p.y <= this.#config.groundY) {
       p.y = this.#config.groundY;
       p.vy = 0;
       p.isGrounded = true;
+      p.platformId = null;
     }
     p.dashFrames = Math.max(0, p.dashFrames - dt);
   }
@@ -158,25 +164,135 @@ class GameEngine extends EventTarget {
     const travel = this.#speed * dt;
     this.#spawnDistance -= travel;
     if (this.#spawnDistance <= 0) this.#spawnObstacle();
-    this.#obstacles = this.#obstacles.map((item) => ({ ...item, x: item.x - travel })).filter((item) => item.x > -14 && !item.hit);
+    this.#obstacles = this.#obstacles
+      .map((item) => ({
+        ...item,
+        x: item.x - travel,
+        breakFrames: item.breakFrames ? Math.max(0, item.breakFrames - dt) : 0
+      }))
+      .filter((item) => item.x > -14 && !item.hit && (!item.broken || item.breakFrames > 0));
+    this.#dropIfPlatformMoved();
     this.#obstacles.forEach((item) => this.#checkCollision(item));
   }
 
   #spawnObstacle() {
     const c = this.#config;
-    this.#obstacles.push({ id: crypto.randomUUID(), x: 108, y: 0, width: c.obstacleWidth, height: c.obstacleHeight, hit: false });
+    this.#spawnCount += 1;
+    const type = this.#nextSpawnType();
+    if (type === 'platform') {
+      this.#obstacles.push({
+        id: crypto.randomUUID(),
+        type,
+        x: 108,
+        y: c.platformMinY + Math.random() * (c.platformMaxY - c.platformMinY),
+        width: c.platformWidth,
+        height: c.platformHeight,
+        hit: false
+      });
+    } else if (type === 'gas') {
+      this.#obstacles.push({
+        id: crypto.randomUUID(),
+        type,
+        x: 108,
+        y: Math.random() > 0.45 ? 17 : 4,
+        width: c.gasPickupWidth,
+        height: c.gasPickupHeight,
+        hit: false
+      });
+    } else {
+      this.#obstacles.push({
+        id: crypto.randomUUID(),
+        type: 'barrel',
+        x: 108,
+        y: 0,
+        width: c.obstacleWidth,
+        height: c.obstacleHeight,
+        hitboxOffsetX: c.obstacleHitboxOffsetX,
+        hitboxWidth: c.obstacleHitboxWidth,
+        hit: false
+      });
+    }
     this.#spawnDistance = c.obstacleSpawnMin + Math.random() * (c.obstacleSpawnMax - c.obstacleSpawnMin);
   }
 
+  #nextSpawnType() {
+    if (this.#spawnCount % 5 === 0) return 'gas';
+    if (this.#spawnCount % 3 === 0) return 'platform';
+    return 'barrel';
+  }
+
   #checkCollision(item) {
+    if (item.type === 'platform') return;
+    if (item.type === 'gas') {
+      this.#collectGas(item);
+      return;
+    }
+    const c = this.#config;
+    const p = this.#player;
+    const hitboxX = item.x + (item.hitboxOffsetX ?? 0);
+    const hitboxWidth = item.hitboxWidth ?? item.width;
+    const hitX = c.playerX < hitboxX + hitboxWidth && c.playerX + c.playerWidth > hitboxX;
+    const hitY = p.y <= c.obstacleClearanceY;
+    if (!hitX || !hitY) return;
+    if (p.dashFrames > 0) {
+      this.#breakBarrel(item);
+      return;
+    }
+    item.hit = true;
+    this.registerCollision();
+  }
+
+  #breakBarrel(item) {
+    item.type = 'barrel';
+    item.broken = true;
+    item.breakFrames = this.#config.barrelBreakFrames;
+    this.#gas = Math.min(this.#config.gasMax, this.#gas + 4);
+    this.#emit(GameEvents.GAS, { gas: this.#gas });
+  }
+
+  #collectGas(item) {
     const c = this.#config;
     const p = this.#player;
     const hitX = c.playerX < item.x + item.width && c.playerX + c.playerWidth > item.x;
-    const hitY = p.y <= c.obstacleClearanceY;
+    const hitY = p.y + c.playerHeight * 0.35 >= item.y && p.y <= item.y + item.height + 7;
     if (!hitX || !hitY) return;
     item.hit = true;
-    if (p.dashFrames <= 0) this.registerCollision();
-    else this.#gas = Math.min(c.gasMax, this.#gas + 4);
+    this.#gas = Math.min(c.gasMax, this.#gas + c.gasPickupAmount);
+    this.#emit(GameEvents.GAS, { gas: this.#gas });
+  }
+
+  #resolvePlatformLanding(previousY) {
+    const c = this.#config;
+    const p = this.#player;
+    if (p.vy > 0) return;
+    const platform = this.#obstacles.find((item) => {
+      if (item.type !== 'platform') return false;
+      const overlapX = c.playerX + c.playerWidth > item.x + 1 && c.playerX < item.x + item.width - 1;
+      const crossedTop = previousY >= item.y && p.y <= item.y + 1.5;
+      return overlapX && crossedTop;
+    });
+    if (!platform) {
+      if (p.platformId && p.y > c.groundY) p.isGrounded = false;
+      return;
+    }
+    p.y = platform.y;
+    p.vy = 0;
+    p.isGrounded = true;
+    p.platformId = platform.id;
+  }
+
+  #dropIfPlatformMoved() {
+    const p = this.#player;
+    if (!p.platformId) return;
+    const c = this.#config;
+    const platform = this.#obstacles.find((item) => item.id === p.platformId);
+    const stillOverPlatform = platform && c.playerX + c.playerWidth > platform.x + 1 && c.playerX < platform.x + platform.width - 1;
+    if (stillOverPlatform) {
+      p.y = platform.y;
+      return;
+    }
+    p.platformId = null;
+    p.isGrounded = false;
   }
 
   #gameOver(reason) {

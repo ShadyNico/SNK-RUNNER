@@ -2,17 +2,28 @@
 
 Videojuego web 2D tipo runner inspirado en Attack on Titan. El jugador controla a Eren, evita obstaculos, administra gas ODM, escapa del titan y debe llegar a una meta para ganar.
 
-El proyecto esta desarrollado con HTML5, CSS3, JavaScript ES6+, Vite y Lit usando Web Components.
+El proyecto esta desarrollado con HTML5, CSS3, JavaScript ES6+, Vite, Lit usando Web Components, API Node/Express y MariaDB para persistencia.
 
 ## Documentacion academica
 
 La validacion de los temas de Web Components se encuentra en:
 
 - `docs/web-components-validacion.md`
+- `docs/mariadb-xampp.md`
 
-Ese documento indica donde estan implementados en el codigo los fundamentos, Custom Elements, Shadow DOM, ES Modules, HTML Templates, data binding, eventos, DOM local y personalizacion de componentes.
+La documentacion indica donde estan implementados en el codigo los fundamentos, Custom Elements, Shadow DOM, ES Modules, HTML Templates, data binding, eventos, DOM local, personalizacion de componentes y conexion a MariaDB.
 
-## Ejecucion local
+## Base de datos MariaDB con XAMPP
+
+1. Inicia `Apache` y `MySQL` en XAMPP.
+2. Abre `http://localhost/phpmyadmin`.
+3. Ejecuta el script `server/schema.sql`.
+4. Copia `.env.example` como `.env`.
+5. Ajusta `DB_USER`, `DB_PASSWORD`, `DB_NAME` y `JWT_SECRET`.
+
+La guia detallada esta en `docs/mariadb-xampp.md`.
+
+## Ejecucion local completa
 
 Instala dependencias:
 
@@ -20,9 +31,16 @@ Instala dependencias:
 npm install
 ```
 
-Ejecuta el servidor de desarrollo:
+Ejecuta la API y el frontend:
 
 ```bash
+npm run dev:full
+```
+
+Tambien puedes ejecutarlos por separado:
+
+```bash
+npm run dev:api
 npm run dev
 ```
 
@@ -54,10 +72,12 @@ npm run build
 
 1. La intro muestra un video en loop.
 2. El usuario debe pulsar `Iniciar juego`; la intro no avanza sola.
-3. En el menu se selecciona dificultad.
-4. El jugador inicia la carrera.
-5. Se gana al llenar la barra de `Meta`.
-6. Se pierde si se acaba el gas, si el titan alcanza al jugador o si se pierden todas las vidas.
+3. El usuario inicia sesion o crea una cuenta.
+4. En el menu se selecciona dificultad.
+5. El jugador inicia la carrera.
+6. Se gana al llenar la barra de `Meta`.
+7. Se pierde si se acaba el gas, si el titan alcanza al jugador o si se pierden todas las vidas.
+8. La API guarda puntos, coins y recompensas en MariaDB.
 
 ## Dificultades
 
@@ -111,26 +131,31 @@ La tienda muestra:
 - estado `Activo` si ya fue comprada
 - mensaje `Faltan X` si no hay coins suficientes
 
-## Persistencia local
+## Persistencia en MariaDB
 
-El juego usa `localStorage` para guardar:
+El juego usa MariaDB para guardar:
 
-- ranking local
+- usuarios
+- hash de contrasenas
+- ranking
 - coins
 - habilidades compradas
-- carreras ya recompensadas
+- carreras recompensadas
 
 ## Seguridad del sistema de recompensas
 
-El sistema centraliza recompensas y compras en `economy-service.js`:
+El sistema centraliza recompensas y compras en la API `server/index.js`:
 
 - valida skills existentes
 - evita comprar dos veces la misma habilidad
 - limita coins maximas
 - limita recompensa por carrera
-- evita reclamar dos veces una misma carrera dentro del flujo normal
+- evita reclamar dos veces una misma carrera con `run_id`
+- usa transacciones SQL para compras y recompensas
+- guarda contrasenas con hash `bcrypt`
+- usa JWT firmado en cookie `httpOnly` para sesion
 
-Importante: al ser un juego 100% frontend, `localStorage` no ofrece seguridad absoluta contra manipulacion local. Para una seguridad real de coins, compras y recompensas, estas operaciones deben validarse en un backend o servicio como Firebase/Firestore con reglas de seguridad.
+JWT no encripta la base de datos; sirve para autenticar sesiones. La proteccion de contrasenas se hace con `bcrypt`. El cifrado en reposo de MariaDB debe configurarse en el servidor MariaDB/XAMPP si se requiere a nivel de base de datos.
 
 ## Arquitectura
 
@@ -144,8 +169,15 @@ src/
     game-engine.js       Motor puro del juego
     game-constants.js    Constantes, eventos y dificultades
     input-handler.js     Teclado y touch
-    ranking-service.js   Ranking local
-    economy-service.js   Coins, recompensas y habilidades
+    api-client.js        Cliente HTTP para la API
+    ranking-service.js   Ranking desde MariaDB
+    economy-service.js   Sesion, coins, recompensas y habilidades desde API
+server/
+  index.js       API Express
+  db.js          Pool MariaDB
+  auth.js        JWT y cookie httpOnly
+  skills.js      Skills y calculo de recompensas
+  schema.sql     Tablas MariaDB
 ```
 
 ## Assets

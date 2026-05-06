@@ -1,5 +1,3 @@
-// Validacion 1.2.3 ES Modules: el punto de entrada importa cada modulo para
-// registrar sus Custom Elements antes de que la aplicacion los use en el DOM.
 import './components/game/snk-stage.js';
 import './components/game/snk-player.js';
 import './components/game/snk-titan.js';

@@ -1,5 +1,4 @@
-const STORAGE_KEY = 'snk_economy_v1';
-const MAX_COINS = 99999;
+import { apiClient } from './api-client.js';
 
 export const SKILLS = Object.freeze([
   Object.freeze({ id: 'gasTank', name: 'Tanque extra', cost: 120, text: '+20 gas inicial' }),
@@ -8,43 +7,62 @@ export const SKILLS = Object.freeze([
   Object.freeze({ id: 'routeMap', name: 'Ruta segura', cost: 180, text: 'Meta 8% mas corta' })
 ]);
 
-const DIFFICULTY_REWARD = Object.freeze({
-  cadete: { multiplier: 0.9, cap: 60 },
-  soldado: { multiplier: 1, cap: 75 },
-  veterano: { multiplier: 1.15, cap: 90 }
-});
+const EMPTY_STATE = Object.freeze({ coins: 0, owned: [] });
 
 class EconomyService {
+  #state = { ...EMPTY_STATE };
+  #user = null;
+
   getState() {
-    return this.#read();
+    return { ...this.#state, owned: [...this.#state.owned] };
   }
 
-  purchase(skillId) {
-    const skill = SKILLS.find((item) => item.id === skillId);
-    const state = this.#read();
-    if (!skill || state.owned.includes(skillId) || state.coins < skill.cost) return { ok: false, state };
-    const next = { ...state, coins: state.coins - skill.cost, owned: [...state.owned, skillId] };
-    this.#save(next);
-    return { ok: true, state: next };
+  getUser() {
+    return this.#user ? { ...this.#user } : null;
   }
 
-  awardRun({ runId, score, won, difficulty }) {
-    const state = this.#read();
-    if (!runId || state.claimedRuns.includes(runId)) return { awarded: 0, state };
-    const rule = DIFFICULTY_REWARD[difficulty] ?? DIFFICULTY_REWARD.soldado;
-    const base = Math.floor(Math.max(0, score) / 12) + (won ? 35 : 0);
-    const awarded = Math.min(rule.cap, Math.max(0, Math.floor(base * rule.multiplier)));
-    const next = {
-      ...state,
-      coins: Math.min(MAX_COINS, state.coins + awarded),
-      claimedRuns: [...state.claimedRuns.slice(-19), runId]
-    };
-    this.#save(next);
-    return { awarded, state: next };
+  async loadSession() {
+    const session = await apiClient.get('/me');
+    this.#user = session.user;
+    this.#state = this.#normalize(session.economy);
+    return { user: this.getUser(), economy: this.getState() };
+  }
+
+  async register(credentials) {
+    const session = await apiClient.post('/auth/register', credentials);
+    this.#user = session.user;
+    this.#state = this.#normalize(session.economy);
+    return { user: this.getUser(), economy: this.getState() };
+  }
+
+  async login(credentials) {
+    const session = await apiClient.post('/auth/login', credentials);
+    this.#user = session.user;
+    this.#state = this.#normalize(session.economy);
+    return { user: this.getUser(), economy: this.getState() };
+  }
+
+  async logout() {
+    await apiClient.post('/auth/logout');
+    this.#user = null;
+    this.#state = { ...EMPTY_STATE };
+    return { user: null, economy: this.getState() };
+  }
+
+  async purchase(skillId) {
+    const result = await apiClient.post('/economy/purchase', { skillId });
+    this.#state = this.#normalize(result.state);
+    return { ok: true, state: this.getState() };
+  }
+
+  async awardRun({ runId, score, won, difficulty }) {
+    const result = await apiClient.post('/runs/award', { runId, score, won, difficulty });
+    this.#state = this.#normalize(result.state);
+    return { awarded: result.awarded || 0, state: this.getState() };
   }
 
   getModifiers() {
-    const owned = new Set(this.#read().owned);
+    const owned = new Set(this.#state.owned);
     return {
       gasMaxBonus: owned.has('gasTank') ? 20 : 0,
       dashGasDiscount: owned.has('dashSaver') ? 4 : 0,
@@ -53,21 +71,11 @@ class EconomyService {
     };
   }
 
-  #read() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return {
-        coins: Math.min(MAX_COINS, Math.max(0, Number(raw.coins) || 0)),
-        owned: Array.isArray(raw.owned) ? raw.owned.filter((id) => SKILLS.some((skill) => skill.id === id)) : [],
-        claimedRuns: Array.isArray(raw.claimedRuns) ? raw.claimedRuns.slice(-20) : []
-      };
-    } catch {
-      return { coins: 0, owned: [], claimedRuns: [] };
-    }
-  }
-
-  #save(state) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  #normalize(state = {}) {
+    return {
+      coins: Math.max(0, Number(state.coins) || 0),
+      owned: Array.isArray(state.owned) ? state.owned.filter((id) => SKILLS.some((skill) => skill.id === id)) : []
+    };
   }
 }
 

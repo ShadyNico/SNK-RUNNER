@@ -63,7 +63,9 @@ export const stageStyles = css`
 
   .vignette {
     z-index: 5;
-    background: radial-gradient(circle at 50% 45%, transparent 0 56%, rgba(0, 0, 0, 0.42) 100%);
+    background:
+      linear-gradient(180deg, rgba(22, 33, 42, 0.2), rgba(0, 0, 0, 0.18)),
+      radial-gradient(circle at 50% 45%, transparent 0 56%, rgba(0, 0, 0, 0.42) 100%);
     pointer-events: none;
   }
 `;

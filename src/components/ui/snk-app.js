@@ -4,12 +4,9 @@ import { economyService } from '../../services/economy-service.js';
 import { inputHandler, InputEvents } from '../../services/input-handler.js';
 import { appStyles } from './snk-app.styles.js';
 
-// Validacion 1.1.1, 1.2.1 y 1.2.2: SnkApp es un Web Component autonomo.
-// LitElement registra un Custom Element y renderiza su plantilla en Shadow DOM.
 export class SnkApp extends LitElement {
   static styles = appStyles;
 
-  // Validacion 1.3.2: estas propiedades reactivas hacen data binding con render().
   static properties = {
     screen: { state: true },
     finalScore: { state: true },
@@ -17,7 +14,11 @@ export class SnkApp extends LitElement {
     audioBlocked: { state: true },
     difficulty: { state: true },
     economy: { state: true },
-    rewardCoins: { state: true }
+    rewardCoins: { state: true },
+    user: { state: true },
+    authMode: { state: true },
+    authError: { state: true },
+    isLoading: { state: true }
   };
 
   constructor() {
@@ -29,12 +30,18 @@ export class SnkApp extends LitElement {
     this.difficulty = 'soldado';
     this.economy = economyService.getState();
     this.rewardCoins = 0;
+    this.user = economyService.getUser();
+    this.authMode = 'login';
+    this.authError = '';
+    this.isLoading = false;
     this.runId = '';
   }
 
-  firstUpdated() { this.#playIntroMusic(); }
+  firstUpdated() {
+    this.#playIntroMusic();
+    this.#restoreSession();
+  }
 
-  // Validacion 1.3.3 y 1.3.5: el componente activa listeners al entrar al DOM.
   connectedCallback() {
     super.connectedCallback();
     inputHandler.enable();
@@ -46,7 +53,6 @@ export class SnkApp extends LitElement {
     engine.addEventListener(GameEvents.STATE, this.#onState);
   }
 
-  // Validacion 1.3.5: el ciclo de vida limpia listeners al salir del DOM.
   disconnectedCallback() {
     inputHandler.removeEventListener(InputEvents.JUMP, this.#jump);
     inputHandler.removeEventListener(InputEvents.DASH, this.#dash);
@@ -58,12 +64,12 @@ export class SnkApp extends LitElement {
     super.disconnectedCallback();
   }
 
-  // Validacion 1.2.4: Lit usa HTML Templates mediante el tag html``.
   render() {
     return html`
       <audio id="bgm" src="/assets/audio/background-theme.mp3" loop preload="auto"></audio>
       ${this.#renderGame()}
       ${this.screen === 'intro' ? this.#renderIntro() : ''}
+      ${this.screen === 'auth' ? this.#renderAuth() : ''}
       ${this.screen === 'menu' ? this.#renderMenu() : ''}
       ${this.screen === 'paused' ? this.#renderPause() : ''}
       ${this.screen === 'game-over' || this.screen === 'win' ? this.#renderResult() : ''}
@@ -88,9 +94,36 @@ export class SnkApp extends LitElement {
   #renderGame() {
     return html`
       <div class="game">
-        <!-- Validacion 1.1.3: uso practico de HTML Elements personalizados. -->
         <snk-stage><snk-titan></snk-titan><snk-player></snk-player><snk-obstacles></snk-obstacles><snk-hud></snk-hud></snk-stage>
       </div>
+    `;
+  }
+
+  #renderAuth() {
+    const isRegister = this.authMode === 'register';
+    return html`
+      <section class="overlay">
+        <div class="menu auth-menu">
+          <h2>${isRegister ? 'Crear usuario' : 'Ingresar'}</h2>
+          <form class="auth-form" @submit=${this.#submitAuth}>
+            <label>
+              Usuario
+              <input name="username" autocomplete="username" maxlength="32" required pattern="[a-zA-Z0-9_]{3,32}" />
+            </label>
+            <label>
+              Contrasena
+              <input name="password" type="password" autocomplete=${isRegister ? 'new-password' : 'current-password'} minlength="8" maxlength="72" required />
+            </label>
+            ${this.authError ? html`<p class="auth-error">${this.authError}</p>` : ''}
+            <div class="actions">
+              <button class="primary" type="submit" ?disabled=${this.isLoading}>${isRegister ? 'Registrarse' : 'Entrar'}</button>
+              <button type="button" @click=${() => this.#setAuthMode(isRegister ? 'login' : 'register')}>
+                ${isRegister ? 'Ya tengo usuario' : 'Crear usuario'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
     `;
   }
 
@@ -100,6 +133,7 @@ export class SnkApp extends LitElement {
         <div class="menu">
           <h1 class="game-title">${this.#renderTitleLetters()}</h1>
           <p>Corre hasta la meta, administra el gas y no dejes que el titan cierre la distancia.</p>
+          <div class="session-banner"><span>Usuario</span><strong>${this.user?.username}</strong><button @click=${this.#logout}>Salir</button></div>
           <div class="coin-banner"><span>Tus coins</span><strong>${this.economy.coins}</strong></div>
           <div class="difficulty" role="group" aria-label="Dificultad">
             ${this.#renderDifficultyButton('cadete', 'Cadete')}
@@ -144,7 +178,7 @@ export class SnkApp extends LitElement {
           <p>${isWin ? 'Ganaste la carrera' : 'Puntaje final'}: ${this.finalScore}</p>
           <div class="coin-banner reward"><span>Recompensa</span><strong>+${this.rewardCoins}</strong></div>
           <div class="coin-banner"><span>Total coins</span><strong>${this.economy.coins}</strong></div>
-          <snk-ranking final-score=${this.finalScore}></snk-ranking>
+          <snk-ranking></snk-ranking>
           <snk-shop .state=${this.economy} @snk:economy-change=${this.#syncEconomy}></snk-shop>
           <div class="actions">
             <button class="primary" @click=${this.#start}>${isWin ? 'Jugar otra vez' : 'Reintentar'}</button>
@@ -190,6 +224,10 @@ export class SnkApp extends LitElement {
   }
 
   #start = () => {
+    if (!this.user) {
+      this.screen = 'auth';
+      return;
+    }
     this.screen = 'running';
     this.finalScore = 0;
     this.rewardCoins = 0;
@@ -201,13 +239,13 @@ export class SnkApp extends LitElement {
   #goMenu = () => {
     engine.stop();
     this.#pauseMusic(true);
-    this.screen = 'menu';
+    this.screen = this.user ? 'menu' : 'auth';
   };
 
   #jump = () => { if (this.screen === 'running') engine.jump(); };
   #dash = () => { if (this.screen === 'running') engine.triggerDash(); };
   #pause = () => { if (this.screen === 'running' || this.screen === 'paused') engine.togglePause(); };
-  #finishIntro = () => { this.screen = 'menu'; };
+  #finishIntro = () => { this.screen = this.user ? 'menu' : 'auth'; };
   #playIntroMusic = () => { this.#playMusic(0.16, true); };
   #playHoverSound = () => { this.#playUiSound('hover'); };
   #startFromIntro = () => {
@@ -216,7 +254,6 @@ export class SnkApp extends LitElement {
   };
 
   #playMusic(volume = 0.38, markBlocked = false) {
-    // Validacion 1.3.4: renderRoot consulta elementos dentro del DOM local.
     const audio = this.renderRoot.querySelector('#bgm');
     if (!audio) return;
     audio.volume = volume;
@@ -255,8 +292,13 @@ export class SnkApp extends LitElement {
 
   #onGameWin = ({ detail }) => { this.#finishRun('win', detail.finalScore); };
 
-  #finishRun(screen, score, reason = '') {
-    const reward = economyService.awardRun({ runId: this.runId, score, difficulty: this.difficulty, won: screen === 'win' });
+  async #finishRun(screen, score, reason = '') {
+    let reward = { awarded: 0, state: this.economy };
+    try {
+      reward = await economyService.awardRun({ runId: this.runId, score, difficulty: this.difficulty, won: screen === 'win' });
+    } catch (error) {
+      this.authError = error.message;
+    }
     this.finalScore = score;
     this.gameOverReason = reason;
     this.rewardCoins = reward.awarded;
@@ -281,9 +323,59 @@ export class SnkApp extends LitElement {
       this.screen = 'running';
     }
   };
+
+  async #restoreSession() {
+    try {
+      const session = await economyService.loadSession();
+      this.#applySession(session);
+    } catch {
+      this.user = null;
+      this.economy = economyService.getState();
+    }
+  }
+
+  async #submitAuth(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    this.isLoading = true;
+    this.authError = '';
+    try {
+      const credentials = {
+        username: data.get('username'),
+        password: data.get('password')
+      };
+      const session = this.authMode === 'register'
+        ? await economyService.register(credentials)
+        : await economyService.login(credentials);
+      this.#applySession(session);
+      form.reset();
+      this.screen = 'menu';
+    } catch (error) {
+      this.authError = error.message;
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  #setAuthMode(mode) {
+    this.authMode = mode;
+    this.authError = '';
+  }
+
+  async #logout() {
+    await economyService.logout();
+    this.user = null;
+    this.economy = economyService.getState();
+    this.screen = 'auth';
+  }
+
+  #applySession(session) {
+    this.user = session.user;
+    this.economy = session.economy;
+  }
 }
 
 if (!customElements.get('snk-app')) {
-  // Validacion 1.2.1: registro del Custom Element <snk-app>.
   customElements.define('snk-app', SnkApp);
 }

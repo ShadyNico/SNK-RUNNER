@@ -26,7 +26,7 @@ export class SnkObstacles extends LitElement {
   render() {
     return html`
       ${this.obstacles.map((item) => html`
-        <div class="obstacle" style="left:${item.x}%;"></div>
+        <div class=${this.#itemClass(item)} style=${this.#itemStyle(item)}></div>
       `)}
     `;
   }
@@ -34,6 +34,14 @@ export class SnkObstacles extends LitElement {
   #onTick = ({ detail }) => {
     this.obstacles = detail.obstacles;
   };
+
+  #itemStyle(item) {
+    return `left:${item.x}%; --world-y:${item.y || 0}; --world-width:${item.width || 8};`;
+  }
+
+  #itemClass(item) {
+    return `world-item ${item.type || 'barrel'} ${item.broken ? 'broken' : ''}`;
+  }
 }
 
 if (!customElements.get('snk-obstacles')) {

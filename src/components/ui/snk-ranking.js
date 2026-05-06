@@ -1,22 +1,18 @@
 import { html, LitElement } from 'lit';
-import { createRankingService } from '../../services/ranking-service.js';
+import { rankingService } from '../../services/ranking-service.js';
 import { rankingStyles } from './snk-ranking.styles.js';
-
-const rankingService = createRankingService();
 
 export class SnkRanking extends LitElement {
   static styles = rankingStyles;
   static properties = {
-    finalScore: { type: Number, attribute: 'final-score' },
     scores: { state: true },
-    isSaved: { state: true }
+    error: { state: true }
   };
 
   constructor() {
     super();
-    this.finalScore = 0;
     this.scores = [];
-    this.isSaved = false;
+    this.error = '';
   }
 
   connectedCallback() {
@@ -24,45 +20,35 @@ export class SnkRanking extends LitElement {
     this.#loadScores();
   }
 
-  updated(changed) {
-    if (changed.has('finalScore')) this.isSaved = false;
-  }
-
   render() {
     return html`
-      ${this.finalScore > 0 && !this.isSaved ? html`
-        <form @submit=${this.#saveScore}>
-          <input name="playerName" maxlength="14" autocomplete="off" placeholder="Nombre" />
-          <button type="submit">Guardar</button>
-        </form>
-      ` : ''}
+      ${this.error ? html`<p class="empty">${this.error}</p>` : ''}
       ${this.scores.length ? html`
         <table>
-          <thead><tr><th>#</th><th>Cadete</th><th>Puntos</th></tr></thead>
+          <thead><tr><th>#</th><th>Usuario</th><th>Mejor puntaje</th><th>Coins</th><th>Partidas</th></tr></thead>
           <tbody>
             ${this.scores.map((item, index) => html`
-              <tr><td>${index + 1}</td><td>${item.playerName}</td><td>${item.score}</td></tr>
+              <tr>
+                <td>${index + 1}</td>
+                <td>${item.playerName}</td>
+                <td>${item.bestScore}</td>
+                <td>${item.totalCoins}</td>
+                <td>${item.runs}</td>
+              </tr>
             `)}
           </tbody>
         </table>
-      ` : html`<p class="empty">Sin registros</p>`}
+      ` : html`<p class="empty">Sin registros en MariaDB</p>`}
     `;
   }
 
-  async #saveScore(event) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    await rankingService.saveScore({
-      playerName: data.get('playerName'),
-      score: this.finalScore
-    });
-    this.isSaved = true;
-    event.currentTarget.reset();
-    await this.#loadScores();
-  }
-
   async #loadScores() {
-    this.scores = await rankingService.getTopScores(10);
+    try {
+      this.scores = await rankingService.getTopScores(10);
+      this.error = '';
+    } catch (error) {
+      this.error = error.message;
+    }
   }
 }
 
