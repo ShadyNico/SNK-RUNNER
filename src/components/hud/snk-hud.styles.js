@@ -16,7 +16,7 @@ export const hudStyles = css`
     left: max(18px, env(safe-area-inset-left));
     right: max(18px, env(safe-area-inset-right));
     display: grid;
-    grid-template-columns: minmax(130px, 260px) auto minmax(170px, 250px) auto;
+    grid-template-columns: minmax(130px, 240px) auto minmax(170px, 236px) minmax(110px, 150px) auto;
     gap: 16px;
     align-items: start;
   }
@@ -58,6 +58,13 @@ export const hudStyles = css`
     --hud-accent: rgba(212, 160, 23, 0.9);
     --hud-glow: rgba(212, 160, 23, 0.3);
     --hud-label: #d4a017;
+  }
+
+  .hud-card--coins {
+    --hud-accent: rgba(255, 215, 0, 0.88);
+    --hud-glow: rgba(255, 215, 0, 0.24);
+    --hud-label: #ffd700;
+    min-width: 110px;
   }
 
   .mission-head {
@@ -149,7 +156,8 @@ export const hudStyles = css`
   }
 
   .mission-percent,
-  .mission-value {
+  .mission-value,
+  .coin-count {
     font-family: var(--snk-pixel-font, "Lucida Console", "Courier New", monospace);
     color: #f5f2eb;
     text-shadow: 0 2px 0 #0d0d0d;
@@ -164,6 +172,25 @@ export const hudStyles = css`
     font-size: 9px;
     color: #d4a017;
     text-align: right;
+  }
+
+  .coin-count {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #ffd700;
+    font-size: 16px;
+  }
+
+  .coin-icon {
+    width: 18px;
+    height: 18px;
+    background:
+      linear-gradient(#fff3a6 0 0) 38% 18% / 24% 16% no-repeat,
+      linear-gradient(#ffd700 0 0) 28% 26% / 48% 52% no-repeat,
+      linear-gradient(#a86b00 0 0) 38% 34% / 24% 36% no-repeat,
+      linear-gradient(#5f3d00 0 0) 28% 78% / 48% 12% no-repeat;
+    image-rendering: pixelated;
   }
 
   .score {

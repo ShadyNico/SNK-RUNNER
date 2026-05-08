@@ -1,3 +1,6 @@
+// TEMARIO 1.2.3 ES MODULES:
+// Como lo hace: este punto de entrada importa cada Web Component para ejecutar
+// sus `customElements.define(...)` antes de que el navegador renderice <snk-app>.
 import './components/game/snk-stage.js';
 import './components/game/snk-player.js';
 import './components/game/snk-titan.js';

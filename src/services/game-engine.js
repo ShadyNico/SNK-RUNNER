@@ -1,16 +1,32 @@
 import { DEFAULT_CONFIG, DIFFICULTY_CONFIGS, GameEvents, GameState } from './game-constants.js';
 
+/**
+ * Motor central del juego. Extiende EventTarget para comunicar el estado a los
+ * Web Components sin acoplar la fisica al DOM. La UI escucha eventos y renderiza.
+ */
+// TEMARIO 1.1.2 FUNCIONALIDAD:
+// Como lo hace: esta clase contiene la logica jugable real: loop, fisica,
+// colisiones, monedas, victoria, derrota y eventos para la UI.
 class GameEngine extends EventTarget {
+  // Configuracion activa, congelada al iniciar la carrera para evitar mutaciones accidentales.
   #config = DEFAULT_CONFIG;
+  // Estado finito del juego: idle, running, paused, game over o win.
   #state = GameState.IDLE;
+  // Identificador del requestAnimationFrame, necesario para pausar o detener el loop.
   #rafId = 0;
+  // Timestamp anterior usado para calcular delta time independiente del framerate.
   #lastTs = 0;
+  // Estado fisico del jugador: posicion, velocidad, dash y plataforma actual.
   #player = {};
+  // Entidades activas del mundo: obstaculos, plataformas, monedas y pickups.
   #obstacles = [];
+  // Velocidad horizontal del mundo; aumenta progresivamente para escalar dificultad.
   #speed = 0;
   #gas = 100;
   #lives = 3;
   #score = 0;
+  // Monedas recogidas en la carrera actual; este valor se manda al ranking.
+  #coinsCollected = 0;
   #titanGap = 72;
   #dangerFrames = 0;
   #spawnDistance = 90;
@@ -22,6 +38,7 @@ class GameEngine extends EventTarget {
   }
 
   start(difficulty = 'soldado', modifiers = {}) {
+    // Selecciona la configuracion por dificultad y aplica mejoras compradas.
     const preset = DIFFICULTY_CONFIGS[difficulty] ?? DIFFICULTY_CONFIGS.soldado;
     const baseConfig = { ...DEFAULT_CONFIG, ...preset, difficulty };
     this.#config = Object.freeze({
@@ -31,10 +48,13 @@ class GameEngine extends EventTarget {
       dashGasCost: Math.max(8, baseConfig.dashGasCost - (modifiers.dashGasDiscount || 0)),
       targetScore: Math.round(baseConfig.targetScore * (1 - (modifiers.targetScoreReduction || 0)))
     });
+    // Reinicia toda la simulacion antes de pasar a RUNNING.
     this.reset();
     this.#state = GameState.RUNNING;
+    // Notifica a Lit que debe mostrar HUD/juego activo.
     this.#emit(GameEvents.STATE, { state: this.#state });
     this.#lastTs = performance.now();
+    // Inicia el loop con requestAnimationFrame para sincronizar con el navegador.
     this.#rafId = requestAnimationFrame(this.#loop);
   }
 
@@ -61,19 +81,33 @@ class GameEngine extends EventTarget {
 
   reset() {
     const c = this.#config;
+    // Variables economicas y de progreso se reinician por carrera.
     this.#speed = c.speedStart;
     this.#gas = c.gasMax;
     this.#lives = c.livesMax;
     this.#score = 0;
+    this.#coinsCollected = 0;
     this.#titanGap = c.titanStartGap;
     this.#dangerFrames = 0;
     this.#spawnDistance = c.obstacleSpawnMin;
     this.#spawnCount = 0;
     this.#obstacles = [];
-    this.#player = { y: c.groundY, vy: 0, isGrounded: true, dashFrames: 0, platformId: null };
+    // El jugador inicia en suelo con historial de posicion para resolver colisiones por eje.
+    this.#player = {
+      x: c.playerX,
+      previousX: c.playerX,
+      y: c.groundY,
+      previousY: c.groundY,
+      vx: 0,
+      vy: 0,
+      isGrounded: true,
+      dashFrames: 0,
+      platformId: null
+    };
   }
 
   jump() {
+    // Solo se permite saltar cuando el motor corre y el jugador esta apoyado.
     if (this.#state !== GameState.RUNNING || !this.#player.isGrounded) return false;
     this.#player.vy = this.#config.jumpVelocity;
     this.#player.isGrounded = false;
@@ -82,6 +116,7 @@ class GameEngine extends EventTarget {
   }
 
   triggerDash() {
+    // El dash consume gas; devolver false permite que la UI no reproduzca sonido si falla.
     if (this.#state !== GameState.RUNNING || this.#gas < this.#config.dashGasCost) return false;
     this.#gas -= this.#config.dashGasCost;
     this.#player.dashFrames = this.#config.dashFrames;
@@ -103,10 +138,14 @@ class GameEngine extends EventTarget {
   }
 
   getSnapshot() {
+    // Snapshot publico de solo lectura logica para que los componentes rendericen.
     return this.#snapshot();
   }
 
   #loop = (ts) => {
+    // TEMARIO 1.1.2 FUNCIONALIDAD:
+    // Como lo hace: requestAnimationFrame ejecuta el game loop sincronizado al navegador.
+    // Delta normalizado a frames de 60 FPS. El limite evita saltos enormes tras pestañas inactivas.
     const dt = Math.min((ts - this.#lastTs) / 16.67, 3);
     this.#lastTs = ts;
     this.#step(dt);
@@ -114,13 +153,22 @@ class GameEngine extends EventTarget {
   };
 
   #step(dt) {
+    // Orden del frame: mundo, eje X, colision X, eje Y, colision Y, interacciones.
+    // Separar ejes evita que un choque lateral se interprete como aterrizaje.
     this.#speed = Math.min(this.#config.speedMax, this.#speed + this.#config.speedIncrement * dt);
-    this.#stepPlayer(dt);
+    this.#stepWorld(dt);
+    this.#stepPlayerX(dt);
+    this.#resolvePlatformXCollisions();
+    this.#stepPlayerY(dt);
+    this.#resolvePlatformYCollisions();
+    this.#checkWorldInteractions();
     this.#stepGas(dt);
+    if (this.#state !== GameState.RUNNING) return;
     this.#stepTitan(dt);
-    this.#stepObstacles(dt);
+    if (this.#state !== GameState.RUNNING) return;
     this.#score += this.#speed * dt * 0.12;
     if (this.#score >= this.#config.targetScore) {
+      // Al alcanzar la meta se detiene el loop y se emite GAME_WIN con datos del run.
       this.#gameWin();
       return;
     }
@@ -128,19 +176,28 @@ class GameEngine extends EventTarget {
     this.#emit(GameEvents.TICK, this.#snapshot());
   }
 
-  #stepPlayer(dt) {
+  #stepPlayerX(dt) {
     const p = this.#player;
-    const previousY = p.y;
+    const c = this.#config;
+    // previousX se conserva para saber desde que lado entro a una plataforma.
+    p.previousX = p.x;
+    const targetX = p.dashFrames > 0 ? c.playerX + c.dashMaxOffset : c.playerX;
+    const delta = targetX - p.x;
+    const maxStep = (p.dashFrames > 0 ? c.dashMoveSpeed : c.dashReturnSpeed) * dt;
+    const step = Math.abs(delta) <= maxStep ? delta : Math.sign(delta) * maxStep;
+    p.x = Math.max(c.playerMinX, p.x + step);
+    p.vx = dt > 0 ? step / dt : 0;
+    p.dashFrames = Math.max(0, p.dashFrames - dt);
+  }
+
+  #stepPlayerY(dt) {
+    const p = this.#player;
+    // previousY permite resolver aterrizajes comparando borde anterior vs borde actual.
+    p.previousY = p.y;
     p.y += p.vy * dt;
     p.vy -= this.#config.gravity * dt;
-    this.#resolvePlatformLanding(previousY);
-    if (p.y <= this.#config.groundY) {
-      p.y = this.#config.groundY;
-      p.vy = 0;
-      p.isGrounded = true;
-      p.platformId = null;
-    }
-    p.dashFrames = Math.max(0, p.dashFrames - dt);
+    // Se asume en aire hasta que la resolucion vertical confirme suelo/plataforma.
+    p.isGrounded = false;
   }
 
   #stepGas(dt) {
@@ -160,35 +217,33 @@ class GameEngine extends EventTarget {
     if (this.#titanGap <= 0) this.#gameOver('titan_caught');
   }
 
-  #stepObstacles(dt) {
+  #stepWorld(dt) {
     const travel = this.#speed * dt;
+    // El mundo se desplaza hacia la izquierda; el jugador permanece casi fijo en pantalla.
     this.#spawnDistance -= travel;
     if (this.#spawnDistance <= 0) this.#spawnObstacle();
     this.#obstacles = this.#obstacles
       .map((item) => ({
         ...item,
+        prevX: item.x,
         x: item.x - travel,
         breakFrames: item.breakFrames ? Math.max(0, item.breakFrames - dt) : 0
       }))
-      .filter((item) => item.x > -14 && !item.hit && (!item.broken || item.breakFrames > 0));
-    this.#dropIfPlatformMoved();
+      .filter((item) => item.x > -(item.width || 14) - 10 && !item.hit && (!item.broken || item.breakFrames > 0));
+  }
+
+  #checkWorldInteractions() {
     this.#obstacles.forEach((item) => this.#checkCollision(item));
+    this.#obstacles = this.#obstacles.filter((item) => !item.hit);
   }
 
   #spawnObstacle() {
     const c = this.#config;
     this.#spawnCount += 1;
     const type = this.#nextSpawnType();
+    // El generador alterna rutas: plataformas, gas, monedas y barriles.
     if (type === 'platform') {
-      this.#obstacles.push({
-        id: crypto.randomUUID(),
-        type,
-        x: 108,
-        y: c.platformMinY + Math.random() * (c.platformMaxY - c.platformMinY),
-        width: c.platformWidth,
-        height: c.platformHeight,
-        hit: false
-      });
+      this.#spawnPlatformCluster();
     } else if (type === 'gas') {
       this.#obstacles.push({
         id: crypto.randomUUID(),
@@ -199,6 +254,9 @@ class GameEngine extends EventTarget {
         height: c.gasPickupHeight,
         hit: false
       });
+      this.#spawnCoinTrail(114, Math.random() > 0.5 ? 9 : 17, 3);
+    } else if (type === 'coins') {
+      this.#spawnCoinTrail(108, Math.random() > 0.5 ? 9 : 18, 5);
     } else {
       this.#obstacles.push({
         id: crypto.randomUUID(),
@@ -211,29 +269,98 @@ class GameEngine extends EventTarget {
         hitboxWidth: c.obstacleHitboxWidth,
         hit: false
       });
+      this.#spawnCoinTrail(119, 11, 3);
     }
     this.#spawnDistance = c.obstacleSpawnMin + Math.random() * (c.obstacleSpawnMax - c.obstacleSpawnMin);
   }
 
   #nextSpawnType() {
-    if (this.#spawnCount % 5 === 0) return 'gas';
-    if (this.#spawnCount % 3 === 0) return 'platform';
+    if (this.#spawnCount % 7 === 0) return 'gas';
+    if (this.#spawnCount % 2 === 0) return 'platform';
+    if (this.#spawnCount % 5 === 0) return 'coins';
     return 'barrel';
+  }
+
+  #spawnPlatformCluster() {
+    const c = this.#config;
+    const platformCount = Math.random() > 0.72 ? 2 : 1;
+    let nextX = 108;
+    for (let index = 0; index < platformCount; index += 1) {
+      // Las rutas altas premian saltos/dash con arcos de monedas.
+      const isHighRoute = this.#spawnCount % 4 === 0 || Math.random() > 0.54;
+      const y = isHighRoute
+        ? this.#randomBetween(c.platformHighY, c.platformMaxY)
+        : this.#randomBetween(c.platformMinY, c.platformMidY);
+      const width = this.#randomBetween(c.platformMinWidth, c.platformMaxWidth);
+      const platform = {
+        id: crypto.randomUUID(),
+        type: 'platform',
+        x: nextX,
+        y,
+        width,
+        height: c.platformHeight,
+        highRoute: isHighRoute,
+        hit: false
+      };
+      this.#obstacles.push(platform);
+      this.#spawnCoinArc(platform, isHighRoute ? this.#randomInt(4, c.coinArcMax) : this.#randomInt(c.coinArcMin, 4));
+      nextX += width + this.#randomBetween(14, 22);
+    }
+  }
+
+  #spawnCoinArc(platform, count) {
+    const c = this.#config;
+    const safeCount = Math.max(1, count);
+    const spacing = platform.width / (safeCount + 1);
+    for (let index = 0; index < safeCount; index += 1) {
+      const ratio = safeCount === 1 ? 0.5 : index / (safeCount - 1);
+      const arc = Math.sin(ratio * Math.PI) * (platform.highRoute ? 6 : 4);
+      this.#spawnCoin({
+        x: platform.x + spacing * (index + 1) - c.coinWidth / 2,
+        y: platform.y + 7 + arc
+      });
+    }
+  }
+
+  #spawnCoinTrail(x, y, count) {
+    const c = this.#config;
+    for (let index = 0; index < count; index += 1) {
+      this.#spawnCoin({
+        x: x + index * 5.8,
+        y: y + (index % 2 === 0 ? 0 : 3)
+      });
+    }
+  }
+
+  #spawnCoin({ x, y }) {
+    const c = this.#config;
+    this.#obstacles.push({
+      id: crypto.randomUUID(),
+      type: 'coin',
+      x,
+      y,
+      width: c.coinWidth,
+      height: c.coinHeight,
+      hit: false
+    });
   }
 
   #checkCollision(item) {
     if (item.type === 'platform') return;
+    if (item.type === 'coin') {
+      this.#collectCoin(item);
+      return;
+    }
     if (item.type === 'gas') {
       this.#collectGas(item);
       return;
     }
     const c = this.#config;
     const p = this.#player;
-    const hitboxX = item.x + (item.hitboxOffsetX ?? 0);
-    const hitboxWidth = item.hitboxWidth ?? item.width;
-    const hitX = c.playerX < hitboxX + hitboxWidth && c.playerX + c.playerWidth > hitboxX;
-    const hitY = p.y <= c.obstacleClearanceY;
-    if (!hitX || !hitY) return;
+    const playerBox = this.#playerBox();
+    const itemBox = this.#itemBox(item);
+    if (!this.#overlaps(playerBox, itemBox)) return;
+    if (playerBox.bottom > c.obstacleClearanceY) return;
     if (p.dashFrames > 0) {
       this.#breakBarrel(item);
       return;
@@ -252,54 +379,211 @@ class GameEngine extends EventTarget {
 
   #collectGas(item) {
     const c = this.#config;
-    const p = this.#player;
-    const hitX = c.playerX < item.x + item.width && c.playerX + c.playerWidth > item.x;
-    const hitY = p.y + c.playerHeight * 0.35 >= item.y && p.y <= item.y + item.height + 7;
-    if (!hitX || !hitY) return;
+    if (!this.#overlaps(this.#playerBox(2), this.#itemBox(item, { top: 7 }))) return;
     item.hit = true;
     this.#gas = Math.min(c.gasMax, this.#gas + c.gasPickupAmount);
     this.#emit(GameEvents.GAS, { gas: this.#gas });
   }
 
-  #resolvePlatformLanding(previousY) {
-    const c = this.#config;
-    const p = this.#player;
-    if (p.vy > 0) return;
-    const platform = this.#obstacles.find((item) => {
-      if (item.type !== 'platform') return false;
-      const overlapX = c.playerX + c.playerWidth > item.x + 1 && c.playerX < item.x + item.width - 1;
-      const crossedTop = previousY >= item.y && p.y <= item.y + 1.5;
-      return overlapX && crossedTop;
+  #collectCoin(item) {
+    const padding = this.#config.coinPickupPadding;
+    if (!this.#overlaps(this.#playerBox(padding), this.#itemBox(item, { top: padding, right: padding, bottom: padding, left: padding }))) return;
+    item.hit = true;
+    // Esta variable es la fuente de verdad de coins del run para victoria/game over/ranking.
+    this.#coinsCollected += 1;
+    this.#emit(GameEvents.COIN, {
+      coinsCollected: this.#coinsCollected,
+      monedasRecolectadas: this.#coinsCollected,
+      coinId: item.id
     });
-    if (!platform) {
-      if (p.platformId && p.y > c.groundY) p.isGrounded = false;
-      return;
-    }
-    p.y = platform.y;
-    p.vy = 0;
-    p.isGrounded = true;
-    p.platformId = platform.id;
   }
 
-  #dropIfPlatformMoved() {
+  #resolvePlatformXCollisions() {
+    // TEMARIO 1.1.2 FUNCIONALIDAD:
+    // Como lo hace: aplica AABB por eje X para bloquear choques laterales.
     const p = this.#player;
-    if (!p.platformId) return;
     const c = this.#config;
-    const platform = this.#obstacles.find((item) => item.id === p.platformId);
-    const stillOverPlatform = platform && c.playerX + c.playerWidth > platform.x + 1 && c.playerX < platform.x + platform.width - 1;
-    if (stillOverPlatform) {
-      p.y = platform.y;
+    const platforms = this.#solidPlatforms();
+    if (!platforms.length) return;
+
+    for (const platform of platforms) {
+      // AABB horizontal: primero se detecta solapamiento actual y luego se verifica
+      // desde que lado venia el jugador usando la posicion anterior.
+      const platformBox = this.#itemBox(platform);
+      const previousPlatformBox = this.#previousItemBox(platform);
+      const previousPlayerBox = this.#playerBoxAt(p.previousX, p.y);
+      const currentPlayerBox = this.#playerBox();
+
+      if (!this.#overlaps(currentPlayerBox, platformBox)) continue;
+      if (!this.#verticalOverlap(currentPlayerBox, platformBox, 0.5)) continue;
+
+      const hitLeftFace = previousPlayerBox.right <= previousPlatformBox.left + 0.5
+        && currentPlayerBox.right > platformBox.left;
+      if (hitLeftFace) {
+        // Bloquea avance lateral: ajusta X al borde, cancela velocidad y corta dash.
+        p.x = Math.max(c.playerMinX, platformBox.left - c.playerHitboxOffsetX - c.playerHitboxWidth - 0.12);
+        p.vx = 0;
+        p.dashFrames = 0;
+        return;
+      }
+
+      const hitRightFace = previousPlayerBox.left >= previousPlatformBox.right - 0.5
+        && currentPlayerBox.left < platformBox.right;
+      if (hitRightFace) {
+        // Evita que el jugador sea arrastrado por la plataforma al tocar su lateral derecho.
+        p.x = platformBox.right - c.playerHitboxOffsetX + 0.12;
+        p.vx = 0;
+        return;
+      }
+    }
+  }
+
+  #resolvePlatformYCollisions() {
+    // TEMARIO 1.1.2 FUNCIONALIDAD:
+    // Como lo hace: aplica AABB por eje Y para aterrizar sobre plataformas.
+    const p = this.#player;
+    const c = this.#config;
+    // Se ordena por altura para que la plataforma mas cercana al jugador resuelva primero.
+    const platforms = this.#solidPlatforms().sort((a, b) => b.y - a.y);
+
+    for (const platform of platforms) {
+      const platformBox = this.#itemBox(platform);
+      const previousPlayerBox = this.#playerBoxAt(p.x, p.previousY);
+      const currentPlayerBox = this.#playerBox();
+      if (!this.#horizontalOverlap(currentPlayerBox, platformBox)) continue;
+
+      const landing = p.vy <= 0
+        && previousPlayerBox.bottom >= platformBox.top - 0.5
+        && currentPlayerBox.bottom <= platformBox.top + 2.2;
+      if (landing) {
+        // Aterrizaje: fija la base del jugador exactamente sobre la superficie.
+        p.y = platformBox.top;
+        p.vy = 0;
+        p.isGrounded = true;
+        p.platformId = platform.id;
+        return;
+      }
+
+      const hitUnderside = p.vy > 0
+        && previousPlayerBox.top <= platformBox.bottom + 0.5
+        && currentPlayerBox.top >= platformBox.bottom - 0.5;
+      if (hitUnderside) {
+        // Golpe desde abajo: corta el ascenso sin marcar al jugador como grounded.
+        p.y = platformBox.bottom - c.playerHeight - 0.12;
+        p.vy = 0;
+        p.platformId = null;
+        return;
+      }
+    }
+
+    if (p.y <= c.groundY) {
+      // Suelo global del escenario, usado como fallback cuando no hay plataforma.
+      p.y = c.groundY;
+      p.vy = 0;
+      p.isGrounded = true;
+      p.platformId = null;
       return;
     }
+
     p.platformId = null;
-    p.isGrounded = false;
+  }
+
+  #playerX() {
+    return this.#player.x ?? this.#config.playerX;
+  }
+
+  #playerBox(padding = 0) {
+    return this.#playerBoxAt(this.#playerX(), this.#player.y, padding);
+  }
+
+  #playerBoxAt(x, y, padding = 0) {
+    const c = this.#config;
+    // Hitbox estrecha: ignora capa/espacio vacio del sprite para caidas precisas en bordes.
+    const left = x + c.playerHitboxOffsetX;
+    const bottom = y + c.playerHitboxOffsetY;
+    return {
+      left: left - padding,
+      right: left + c.playerHitboxWidth + padding,
+      bottom: bottom - padding,
+      top: bottom + c.playerHitboxHeight + padding
+    };
+  }
+
+  #playerFullBox() {
+    const c = this.#config;
+    const x = this.#playerX();
+    const y = this.#player.y;
+    return {
+      left: x,
+      right: x + c.playerWidth,
+      bottom: y,
+      top: y + c.playerHeight
+    };
+  }
+
+  #itemBox(item, padding = {}) {
+    const leftPad = padding.left ?? 0;
+    const rightPad = padding.right ?? 0;
+    const bottomPad = padding.bottom ?? 0;
+    const topPad = padding.top ?? 0;
+    const baseLeft = item.x + (item.hitboxOffsetX ?? 0);
+    const baseWidth = item.hitboxWidth ?? item.width;
+    if (item.type === 'platform') {
+      // En plataformas, y representa la cara superior: bottom se calcula restando altura.
+      return {
+        left: item.x - leftPad,
+        right: item.x + item.width + rightPad,
+        bottom: item.y - item.height - bottomPad,
+        top: item.y + topPad
+      };
+    }
+    return {
+      left: baseLeft - leftPad,
+      right: baseLeft + baseWidth + rightPad,
+      bottom: (item.y || 0) - bottomPad,
+      top: (item.y || 0) + item.height + topPad
+    };
+  }
+
+  #previousItemBox(item) {
+    return this.#itemBox({ ...item, x: item.prevX ?? item.x });
+  }
+
+  #overlaps(a, b) {
+    return a.left < b.right && a.right > b.left && a.bottom < b.top && a.top > b.bottom;
+  }
+
+  #horizontalOverlap(a, b, inset = 0) {
+    return a.left < b.right - inset && a.right > b.left + inset;
+  }
+
+  #verticalOverlap(a, b, inset = 0) {
+    return a.bottom < b.top - inset && a.top > b.bottom + inset;
+  }
+
+  #solidPlatforms() {
+    return this.#obstacles.filter((item) => item.type === 'platform' && !item.hit);
+  }
+
+  #randomBetween(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  #randomInt(min, max) {
+    return Math.floor(this.#randomBetween(min, max + 1));
   }
 
   #gameOver(reason) {
     if (this.#state === GameState.GAME_OVER) return;
     cancelAnimationFrame(this.#rafId);
     this.#state = GameState.GAME_OVER;
-    this.#emit(GameEvents.GAME_OVER, { reason, finalScore: Math.floor(this.#score) });
+    // Payload final: incluye score y monedas recolectadas para pantallas y backend.
+    this.#emit(GameEvents.GAME_OVER, {
+      reason,
+      finalScore: Math.floor(this.#score),
+      coinsCollected: this.#coinsCollected,
+      monedasRecolectadas: this.#coinsCollected
+    });
   }
 
   #gameWin() {
@@ -307,10 +591,17 @@ class GameEngine extends EventTarget {
     cancelAnimationFrame(this.#rafId);
     this.#state = GameState.WON;
     this.#emit(GameEvents.TICK, this.#snapshot());
-    this.#emit(GameEvents.GAME_WIN, { finalScore: Math.floor(this.#score), targetScore: this.#config.targetScore });
+    // Evento de victoria con el mismo contrato de datos que game over.
+    this.#emit(GameEvents.GAME_WIN, {
+      finalScore: Math.floor(this.#score),
+      targetScore: this.#config.targetScore,
+      coinsCollected: this.#coinsCollected,
+      monedasRecolectadas: this.#coinsCollected
+    });
   }
 
   #snapshot() {
+    // Estructura serializable que desacopla estado interno privado de la capa visual.
     return {
       state: this.#state,
       speed: this.#speed,
@@ -319,20 +610,36 @@ class GameEngine extends EventTarget {
       livesMax: this.#config.livesMax,
       titanGap: this.#titanGap,
       score: Math.floor(this.#score),
+      coinsCollected: this.#coinsCollected,
+      monedasRecolectadas: this.#coinsCollected,
       targetScore: this.#config.targetScore,
       progress: Math.min(100, (this.#score / this.#config.targetScore) * 100),
       difficulty: this.#config.difficulty,
       difficultyLabel: this.#config.label,
       activeSkills: this.#config.activeSkills ?? [],
-      player: { ...this.#player },
-      obstacles: this.#obstacles.map((item) => ({ ...item }))
+      player: {
+        ...this.#player,
+        x: this.#playerX(),
+        dashOffset: this.#playerX() - this.#config.playerX,
+        // hitbox y fullBox permiten depuracion visual sin exponer mutadores del motor.
+        hitbox: this.#playerBox(),
+        fullBox: this.#playerFullBox()
+      },
+      obstacles: this.#obstacles.map((item) => ({
+        ...item,
+        hitbox: this.#itemBox(item)
+      }))
     };
   }
 
   #emit(type, detail) {
+    // TEMARIO 1.3.3 EVENTOS Y LISTENERS PRACT-EXP:
+    // Como lo hace: usa CustomEvent para que los Web Components reaccionen sin acoplarse al motor.
+    // Canal de salida del motor: Web Components escuchan estos CustomEvents.
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 }
 
+// Singleton usado por todos los componentes para compartir una unica simulacion.
 export const engine = new GameEngine();
 export { GameEngine, GameEvents, GameState };

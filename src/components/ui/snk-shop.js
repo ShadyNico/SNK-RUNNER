@@ -18,12 +18,13 @@ export class SnkShop extends LitElement {
   render() {
     const owned = new Set(this.state.owned);
     return html`
-      <div class="wallet">Coins: ${this.state.coins}</div>
-      <p class="hint">Las habilidades compradas se activan automaticamente al iniciar la siguiente carrera.</p>
-      ${this.error ? html`<p class="error">${this.error}</p>` : ''}
-      <div class="grid">
-        ${SKILLS.map((skill) => this.#renderSkill(skill, owned))}
-      </div>
+      <section class="shop-terminal">
+        <p class="hint">Compra habilidades para usarlas en la proxima carrera. Al terminar, se liberan para poder comprarlas otra vez.</p>
+        ${this.error ? html`<p class="error">${this.error}</p>` : ''}
+        <div class="grid">
+          ${SKILLS.map((skill) => this.#renderSkill(skill, owned))}
+        </div>
+      </section>
     `;
   }
 
@@ -32,10 +33,13 @@ export class SnkShop extends LitElement {
     const canBuy = this.state.coins >= skill.cost;
     return html`
       <article class="skill">
-        <h3>${skill.name}</h3>
-        <p>${skill.text}</p>
-        <button class=${isOwned ? 'owned' : ''} ?disabled=${isOwned || !canBuy} @click=${() => this.#buy(skill.id)}>
-          ${isOwned ? 'Activo' : canBuy ? `${skill.cost} coins` : `Faltan ${skill.cost - this.state.coins}`}
+        <div class="skill-screen">
+          <span class="skill-icon" aria-hidden="true"></span>
+          <h3>${skill.name}</h3>
+          <p>${skill.text}</p>
+        </div>
+        <button class=${isOwned ? 'owned' : canBuy ? 'available' : 'locked'} ?disabled=${isOwned || !canBuy} @click=${() => this.#buy(skill.id)}>
+          ${isOwned ? 'Lista' : canBuy ? `${skill.cost} coins` : `Faltan ${skill.cost - this.state.coins}`}
         </button>
       </article>
     `;

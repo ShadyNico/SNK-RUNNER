@@ -5,7 +5,9 @@ import { playerStyles } from './snk-player.styles.js';
 export class SnkPlayer extends LitElement {
   static styles = playerStyles;
   static properties = {
+    x: { state: true },
     y: { state: true },
+    vx: { state: true },
     isGrounded: { state: true },
     isDashing: { state: true },
     dashOffset: { state: true },
@@ -14,7 +16,9 @@ export class SnkPlayer extends LitElement {
 
   constructor() {
     super();
+    this.x = 18;
     this.y = 0;
+    this.vx = 0;
     this.isGrounded = true;
     this.isDashing = false;
     this.dashOffset = 0;
@@ -42,10 +46,12 @@ export class SnkPlayer extends LitElement {
   }
 
   #onTick = ({ detail }) => {
+    this.x = detail.player.x;
     this.y = detail.player.y;
+    this.vx = detail.player.vx || 0;
     this.isGrounded = detail.player.isGrounded;
     this.isDashing = detail.player.dashFrames > 0;
-    this.dashOffset = this.isDashing ? Math.min(12, detail.player.dashFrames * 0.55) : 0;
+    this.dashOffset = detail.player.dashOffset || 0;
     this.frame = Math.floor(performance.now() / (this.isDashing ? 70 : 95));
   };
 

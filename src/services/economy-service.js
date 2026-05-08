@@ -55,8 +55,15 @@ class EconomyService {
     return { ok: true, state: this.getState() };
   }
 
-  async awardRun({ runId, score, won, difficulty }) {
-    const result = await apiClient.post('/runs/award', { runId, score, won, difficulty });
+  async awardRun({ runId, score, won, difficulty, coinsCollected = 0, monedasRecolectadas = coinsCollected }) {
+    const result = await apiClient.post('/runs/award', {
+      runId,
+      score,
+      won,
+      difficulty,
+      coinsCollected,
+      monedasRecolectadas
+    });
     this.#state = this.#normalize(result.state);
     return { awarded: result.awarded || 0, state: this.getState() };
   }

@@ -18,7 +18,7 @@ La documentacion indica donde estan implementados en el codigo los fundamentos, 
 1. Inicia `Apache` y `MySQL` en XAMPP.
 2. Abre `http://localhost/phpmyadmin`.
 3. Ejecuta el script `server/schema.sql`.
-4. Copia `.env.example` como `.env`.
+4. Crea el archivo `.env` en la raiz del proyecto.
 5. Ajusta `DB_USER`, `DB_PASSWORD`, `DB_NAME` y `JWT_SECRET`.
 
 La guia detallada esta en `docs/mariadb-xampp.md`.
@@ -65,7 +65,7 @@ npm run build
 ## Controles
 
 - Saltar: `Espacio`, `ArrowUp`, `W` o boton tactil izquierdo.
-- Dash: `Z`, `X`, `ArrowRight` o boton tactil derecho.
+- Dash: `D`, `Z`, `X`, `ArrowRight` o boton tactil derecho.
 - Pausa: `Escape`, `P` o boton de pausa.
 
 ## Flujo del juego
@@ -116,7 +116,7 @@ El saldo aparece como `Tus coins` en el menu y como `Total coins` en la pantalla
 
 ## Tienda de habilidades
 
-Las habilidades se compran con coins y se activan automaticamente al iniciar la siguiente carrera.
+Las habilidades se compran con coins y se activan automaticamente al iniciar la siguiente carrera. Al terminar la partida, las habilidades usadas se liberan y se pueden volver a comprar para otra carrera.
 
 Habilidades disponibles:
 
@@ -128,7 +128,7 @@ Habilidades disponibles:
 La tienda muestra:
 
 - costo de cada habilidad
-- estado `Activo` si ya fue comprada
+- estado `Lista` si ya fue comprada para la proxima carrera
 - mensaje `Faltan X` si no hay coins suficientes
 
 ## Persistencia en MariaDB
@@ -139,7 +139,7 @@ El juego usa MariaDB para guardar:
 - hash de contrasenas
 - ranking
 - coins
-- habilidades compradas
+- habilidades compradas para la proxima carrera
 - carreras recompensadas
 
 ## Seguridad del sistema de recompensas
@@ -147,7 +147,7 @@ El juego usa MariaDB para guardar:
 El sistema centraliza recompensas y compras en la API `server/index.js`:
 
 - valida skills existentes
-- evita comprar dos veces la misma habilidad
+- evita comprar dos veces la misma habilidad dentro de la misma carrera
 - limita coins maximas
 - limita recompensa por carrera
 - evita reclamar dos veces una misma carrera con `run_id`

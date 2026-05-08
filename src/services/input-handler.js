@@ -23,7 +23,7 @@ class InputHandler extends EventTarget {
   #onKeyDown = (event) => {
     const key = event.key.toLowerCase();
     if ([' ', 'arrowup', 'w'].includes(key)) this.#emit(InputEvents.JUMP, event);
-    if (['z', 'x', 'arrowright'].includes(key)) this.#emit(InputEvents.DASH, event);
+    if (['d', 'z', 'x', 'arrowright'].includes(key)) this.#emit(InputEvents.DASH, event);
     if (key === 'escape' || key === 'p') this.#emit(InputEvents.PAUSE, event);
   };
 

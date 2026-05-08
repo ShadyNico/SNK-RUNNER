@@ -10,6 +10,7 @@ export const GameEvents = Object.freeze({
   STATE: 'snk:state',
   TICK: 'snk:tick',
   GAS: 'snk:gas',
+  COIN: 'snk:coin',
   SCORE: 'snk:score',
   TITAN: 'snk:titan',
   COLLISION: 'snk:collision',
@@ -30,6 +31,12 @@ export const DEFAULT_CONFIG = Object.freeze({
   playerX: 18,
   playerWidth: 8,
   playerHeight: 22,
+  playerHitboxOffsetX: 2.45,
+  playerHitboxWidth: 3.1,
+  playerHitboxOffsetY: 0,
+  playerHitboxHeight: 20,
+  dashMaxOffset: 12,
+  dashOffsetPerFrame: 0.55,
   speedStart: 0.55,
   speedMax: 1.35,
   speedIncrement: 0.00075,
@@ -38,6 +45,9 @@ export const DEFAULT_CONFIG = Object.freeze({
   gasDrainRate: 0.018,
   dashGasCost: 18,
   dashFrames: 22,
+  dashMoveSpeed: 1.35,
+  dashReturnSpeed: 0.58,
+  playerMinX: 6,
   livesMax: 3,
   titanStartGap: 72,
   titanCatchSpeed: 0.35,
@@ -49,15 +59,23 @@ export const DEFAULT_CONFIG = Object.freeze({
   obstacleHitboxWidth: 4.1,
   obstacleClearanceY: 4.8,
   barrelBreakFrames: 18,
-  obstacleSpawnMin: 72,
-  obstacleSpawnMax: 116,
-  platformWidth: 24,
-  platformHeight: 4,
-  platformMinY: 16,
-  platformMaxY: 28,
+  obstacleSpawnMin: 52,
+  obstacleSpawnMax: 92,
+  platformMinWidth: 16,
+  platformMaxWidth: 34,
+  platformHeight: 5,
+  platformMinY: 10,
+  platformMidY: 22,
+  platformHighY: 28,
+  platformMaxY: 40,
   gasPickupWidth: 7,
   gasPickupHeight: 10,
-  gasPickupAmount: 24
+  gasPickupAmount: 24,
+  coinWidth: 3.4,
+  coinHeight: 4.4,
+  coinArcMin: 3,
+  coinArcMax: 5,
+  coinPickupPadding: 2
 });
 
 export const DIFFICULTY_CONFIGS = Object.freeze({
@@ -68,8 +86,8 @@ export const DIFFICULTY_CONFIGS = Object.freeze({
     targetScore: 240,
     gasDrainRate: 0.014,
     titanCatchSpeed: 0.28,
-    obstacleSpawnMin: 86,
-    obstacleSpawnMax: 132
+    obstacleSpawnMin: 62,
+    obstacleSpawnMax: 108
   }),
   soldado: Object.freeze({
     label: 'Soldado',
@@ -78,8 +96,8 @@ export const DIFFICULTY_CONFIGS = Object.freeze({
     targetScore: 300,
     gasDrainRate: 0.018,
     titanCatchSpeed: 0.35,
-    obstacleSpawnMin: 72,
-    obstacleSpawnMax: 116
+    obstacleSpawnMin: 52,
+    obstacleSpawnMax: 92
   }),
   veterano: Object.freeze({
     label: 'Veterano',
@@ -88,7 +106,7 @@ export const DIFFICULTY_CONFIGS = Object.freeze({
     targetScore: 360,
     gasDrainRate: 0.022,
     titanCatchSpeed: 0.42,
-    obstacleSpawnMin: 62,
-    obstacleSpawnMax: 102
+    obstacleSpawnMin: 44,
+    obstacleSpawnMax: 78
   })
 });

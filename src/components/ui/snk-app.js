@@ -1,32 +1,56 @@
+// TEMARIO 1.2.3 ES MODULES: este archivo importa funciones/clases desde modulos ES.
+// Como lo hace: Vite carga estas dependencias con `import`, separando UI, motor y servicios.
 import { html, LitElement } from 'lit';
 import { engine, GameEvents, GameState } from '../../services/game-engine.js';
 import { economyService } from '../../services/economy-service.js';
 import { inputHandler, InputEvents } from '../../services/input-handler.js';
+import { rankingService } from '../../services/ranking-service.js';
+import './arcade-auth-screens.js';
+import './arcade-game-over.js';
+import { processHighScores } from './arcade-ranking-screen.js';
+import './arcade-victory-screen.js';
 import { appStyles } from './snk-app.styles.js';
 
+/**
+ * Componente raiz de la aplicacion. Orquesta pantallas, musica, autenticacion,
+ * economia, controles y eventos del GameEngine. Es un Custom Element autonomo
+ * que se monta como <snk-app> desde el HTML principal.
+ */
+// TEMARIO 1.3.1 ESTRUCTURA Y ELEMENTOS AUTONOMO: la app principal extiende LitElement.
+// Como lo hace: encapsula estado, estilos, render() y comportamiento en una clase reutilizable.
 export class SnkApp extends LitElement {
+  // TEMARIO 1.2.2 SHADOW DOM: Lit aplica estos estilos dentro del Shadow Root del componente.
+  // Como lo hace: `static styles` evita que el CSS del lobby afecte otros elementos externos.
+  // Estilos encapsulados por Shadow DOM mediante Lit.
   static styles = appStyles;
 
+  // TEMARIO 1.3.2 DATA BINDING y 1.3.6 PERSONALIZACION:
+  // Como lo hace: estas propiedades reactivas controlan pantallas, datos de hijos
+  // y valores interpolados en templates.
+  // Propiedades de estado internas. `state: true` indica que no son API publica,
+  // pero cualquier asignacion dispara re-render del componente.
   static properties = {
     screen: { state: true },
     finalScore: { state: true },
     gameOverReason: { state: true },
-    audioBlocked: { state: true },
     difficulty: { state: true },
     economy: { state: true },
     rewardCoins: { state: true },
     user: { state: true },
     authMode: { state: true },
     authError: { state: true },
-    isLoading: { state: true }
+    isLoading: { state: true },
+    victoryVideoBlocked: { state: true },
+    currentRunData: { state: true },
+    topPlayersData: { state: true }
   };
 
   constructor() {
     super();
+    // Pantalla inicial y valores base antes de consultar sesion o arrancar motor.
     this.screen = 'intro';
     this.finalScore = 0;
     this.gameOverReason = '';
-    this.audioBlocked = false;
     this.difficulty = 'soldado';
     this.economy = economyService.getState();
     this.rewardCoins = 0;
@@ -34,64 +58,116 @@ export class SnkApp extends LitElement {
     this.authMode = 'login';
     this.authError = '';
     this.isLoading = false;
+    this.victoryVideoBlocked = false;
+    this.currentRunData = null;
+    this.topPlayersData = [];
     this.runId = '';
+    this.victoryTimer = 0;
+    this.startTransitionTimer = 0;
+    this.victoryAudioContext = null;
+    this.victoryAudioStop = null;
+    this.finishRunPromise = Promise.resolve();
   }
 
   firstUpdated() {
-    this.#playIntroMusic();
+    // TEMARIO 1.3.5 COMPORTAMIENTOS WEB COMPONENTS:
+    // Como lo hace: firstUpdated se ejecuta despues del primer render del Shadow DOM.
+    // firstUpdated corre una sola vez despues del primer render: aqui ya existen
+    // los <audio> del template y se puede intentar reproducir/restaurar sesion.
+    this.#playMenuMusic();
     this.#restoreSession();
   }
 
   connectedCallback() {
     super.connectedCallback();
+    // TEMARIO 1.3.5 COMPORTAMIENTOS WEB COMPONENTS:
+    // Como lo hace: connectedCallback conecta listeners cuando <snk-app> entra al DOM.
+    // Al conectarse al DOM, el componente conecta input global y eventos del motor.
     inputHandler.enable();
     inputHandler.addEventListener(InputEvents.JUMP, this.#jump);
     inputHandler.addEventListener(InputEvents.DASH, this.#dash);
     inputHandler.addEventListener(InputEvents.PAUSE, this.#pause);
+    // TEMARIO 1.3.3 EVENTOS Y LISTENERS PRACT-EXP:
+    // Como lo hace: escucha eventos personalizados del GameEngine para reaccionar a game over,
+    // victoria, cambios de estado y recoleccion de monedas.
     engine.addEventListener(GameEvents.GAME_OVER, this.#onGameOver);
     engine.addEventListener(GameEvents.GAME_WIN, this.#onGameWin);
     engine.addEventListener(GameEvents.STATE, this.#onState);
+    engine.addEventListener(GameEvents.COIN, this.#onCoinCollected);
+    window.addEventListener('keydown', this.#onVictoryKeyDown);
+    window.addEventListener('pointerdown', this.#unlockMenuMusic, { capture: true });
+    window.addEventListener('keydown', this.#unlockMenuMusic, { capture: true });
+    window.addEventListener('touchstart', this.#unlockMenuMusic, { capture: true, passive: true });
   }
 
   disconnectedCallback() {
+    // TEMARIO 1.3.5 COMPORTAMIENTOS WEB COMPONENTS:
+    // Como lo hace: disconnectedCallback limpia listeners y timers al desmontar el componente.
+    // Limpieza simetrica del ciclo de vida: evita listeners duplicados al desmontar.
     inputHandler.removeEventListener(InputEvents.JUMP, this.#jump);
     inputHandler.removeEventListener(InputEvents.DASH, this.#dash);
     inputHandler.removeEventListener(InputEvents.PAUSE, this.#pause);
     engine.removeEventListener(GameEvents.GAME_OVER, this.#onGameOver);
     engine.removeEventListener(GameEvents.GAME_WIN, this.#onGameWin);
     engine.removeEventListener(GameEvents.STATE, this.#onState);
+    engine.removeEventListener(GameEvents.COIN, this.#onCoinCollected);
+    window.removeEventListener('keydown', this.#onVictoryKeyDown);
+    window.removeEventListener('pointerdown', this.#unlockMenuMusic, { capture: true });
+    window.removeEventListener('keydown', this.#unlockMenuMusic, { capture: true });
+    window.removeEventListener('touchstart', this.#unlockMenuMusic, { capture: true });
+    this.#clearVictoryTimer();
+    this.#clearStartTransitionTimer();
     inputHandler.disable();
     super.disconnectedCallback();
   }
 
   render() {
+    // TEMARIO 1.2.4 HTML TEMPLATES:
+    // Como lo hace: usa `html` de Lit para declarar DOM con expresiones ${...}.
+    // Render declarativo: Lit decide que partes actualizar cuando cambian propiedades.
+    // Las ramas condicionales mantienen una unica fuente de verdad: this.screen.
     return html`
-      <audio id="bgm" src="/assets/audio/background-theme.mp3" loop preload="auto"></audio>
+      <audio id="menu-bgm" src="/assets/audio/background-theme.mp3" loop preload="auto" autoplay></audio>
+      <audio id="game-bgm" src="/assets/audio/gameplay-theme.mp3" loop preload="auto"></audio>
       ${this.#renderGame()}
       ${this.screen === 'intro' ? this.#renderIntro() : ''}
       ${this.screen === 'auth' ? this.#renderAuth() : ''}
       ${this.screen === 'menu' ? this.#renderMenu() : ''}
+      ${this.screen === 'start-transition' ? this.#renderStartTransition() : ''}
       ${this.screen === 'paused' ? this.#renderPause() : ''}
+      ${this.screen === 'victory-intro' ? this.#renderVictoryIntro() : ''}
+      ${this.screen === 'victory-video' ? this.#renderVictoryVideo() : ''}
+      ${this.screen === 'victory-outro' ? this.#renderVictoryOutro() : ''}
       ${this.screen === 'game-over' || this.screen === 'win' ? this.#renderResult() : ''}
       ${this.screen === 'ranking' ? this.#renderRanking() : ''}
       ${this.screen === 'running' || this.screen === 'paused' ? this.#renderControls() : ''}
     `;
   }
 
+  #renderStartTransition() {
+    return html`<section class="start-transition-screen" aria-label="Iniciando carrera"></section>`;
+  }
+
   #renderIntro() {
     return html`
-      <section class="intro">
-        <video src="/assets/video/intro.mp4" autoplay muted playsinline loop></video>
-        <div class="intro-title">${this.#renderTitleLetters()}</div>
-        <div class="intro-actions">
-          ${this.audioBlocked ? html`<button @click=${this.#playIntroMusic}>Activar audio</button>` : ''}
-          <button class="start-intro" @mouseenter=${this.#playHoverSound} @focus=${this.#playHoverSound} @click=${this.#startFromIntro}>Iniciar juego</button>
+      <section class="intro" aria-label="Pantalla inicial">
+        <div class="intro-media" aria-hidden="true">
+          <video src="/assets/video/intro.mp4" autoplay muted playsinline loop></video>
+        </div>
+        <div class="intro-content">
+          <div class="intro-title" aria-label="SNK Ultimo Bastion">${this.#renderTitleLetters()}</div>
+          <div class="intro-actions">
+            <button class="start-intro" type="button" @mouseenter=${this.#playHoverSound} @focus=${this.#playHoverSound} @click=${this.#startFromIntro}>Iniciar juego</button>
+          </div>
         </div>
       </section>
     `;
   }
 
   #renderGame() {
+    // TEMARIO 1.1.3 HTML ELEMENTS PRACT-EXP:
+    // Como lo hace: el juego se compone con etiquetas personalizadas reales.
+    // Composicion de Web Components del juego dentro del stage.
     return html`
       <div class="game">
         <snk-stage><snk-titan></snk-titan><snk-player></snk-player><snk-obstacles></snk-obstacles><snk-hud></snk-hud></snk-stage>
@@ -101,50 +177,80 @@ export class SnkApp extends LitElement {
 
   #renderAuth() {
     const isRegister = this.authMode === 'register';
+    // TEMARIO 1.3.2 DATA BINDING y 1.3.3 EVENTOS:
+    // Como lo hace: pasa `.error`/`.isLoading` y escucha CustomEvents de login/registro.
+    // Data binding hacia pantallas hijas y CustomEvents para submit/cambio de vista.
     return html`
-      <section class="overlay">
-        <div class="menu auth-menu">
-          <h2>${isRegister ? 'Crear usuario' : 'Ingresar'}</h2>
-          <form class="auth-form" @submit=${this.#submitAuth}>
-            <label>
-              Usuario
-              <input name="username" autocomplete="username" maxlength="32" required pattern="[a-zA-Z0-9_]{3,32}" />
-            </label>
-            <label>
-              Contrasena
-              <input name="password" type="password" autocomplete=${isRegister ? 'new-password' : 'current-password'} minlength="8" maxlength="72" required />
-            </label>
-            ${this.authError ? html`<p class="auth-error">${this.authError}</p>` : ''}
-            <div class="actions">
-              <button class="primary" type="submit" ?disabled=${this.isLoading}>${isRegister ? 'Registrarse' : 'Entrar'}</button>
-              <button type="button" @click=${() => this.#setAuthMode(isRegister ? 'login' : 'register')}>
-                ${isRegister ? 'Ya tengo usuario' : 'Crear usuario'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </section>
+      ${isRegister
+        ? html`
+          <arcade-register-screen
+            .error=${this.authError}
+            .isLoading=${this.isLoading}
+            @register-attempt=${this.#submitAuth}
+            @switch-view=${this.#switchAuthView}
+          ></arcade-register-screen>
+        `
+        : html`
+          <arcade-login-screen
+            .error=${this.authError}
+            .isLoading=${this.isLoading}
+            @login-attempt=${this.#submitAuth}
+            @switch-view=${this.#switchAuthView}
+          ></arcade-login-screen>
+        `}
     `;
   }
 
   #renderMenu() {
+    // Lobby principal: muestra estado de usuario, coins, dificultad y tienda.
     return html`
-      <section class="overlay">
-        <div class="menu">
-          <h1 class="game-title">${this.#renderTitleLetters()}</h1>
-          <p>Corre hasta la meta, administra el gas y no dejes que el titan cierre la distancia.</p>
-          <div class="session-banner"><span>Usuario</span><strong>${this.user?.username}</strong><button @click=${this.#logout}>Salir</button></div>
-          <div class="coin-banner"><span>Tus coins</span><strong>${this.economy.coins}</strong></div>
-          <div class="difficulty" role="group" aria-label="Dificultad">
-            ${this.#renderDifficultyButton('cadete', 'Cadete')}
-            ${this.#renderDifficultyButton('soldado', 'Soldado')}
-            ${this.#renderDifficultyButton('veterano', 'Veterano')}
-          </div>
-          <snk-shop .state=${this.economy} @snk:economy-change=${this.#syncEconomy}></snk-shop>
-          <div class="actions">
-            <button class="primary" @click=${this.#start}>Iniciar</button>
-            <button @click=${() => { this.screen = 'ranking'; }}>Ranking</button>
-          </div>
+      <section class="overlay lobby-overlay" aria-label="Lobby de juego">
+        <div class="menu lobby-shell">
+          <header class="lobby-block lobby-header">
+            <h1 class="game-title">${this.#renderTitleLetters()}</h1>
+            <p class="lobby-intro">Corre hasta la meta, administra el gas y no dejes que el titan cierre la distancia.</p>
+          </header>
+
+          <section class="lobby-block lobby-dashboard" aria-label="Panel de estado">
+            <div class="dashboard-panel session-banner">
+              <span class="dashboard-label">Usuario</span>
+              <div class="session-content">
+                <strong class="session-name">${this.user?.username}</strong>
+                <button class="mini-button session-logout" type="button" @click=${this.#logout}>Salir</button>
+              </div>
+            </div>
+
+            <div class="dashboard-panel coin-banner">
+              <span class="dashboard-label">Coins</span>
+              <!-- TEMARIO 1.3.2 DATA BINDING: Lit actualiza este valor cuando cambia this.economy.coins. -->
+              <!-- Binding reactivo: cambia cuando economyService actualiza el estado. -->
+              <strong>${this.economy.coins}</strong>
+            </div>
+
+            <div class="dashboard-panel difficulty-panel">
+              <span class="dashboard-label">Dificultad</span>
+              <div class="difficulty" role="group" aria-label="Dificultad">
+                ${this.#renderDifficultyButton('cadete', 'Cadete')}
+                ${this.#renderDifficultyButton('soldado', 'Soldado')}
+                ${this.#renderDifficultyButton('veterano', 'Veterano')}
+              </div>
+            </div>
+          </section>
+
+          <section class="lobby-block lobby-shop" aria-label="Tienda y mejoras">
+            <div class="block-heading">
+              <span>Tienda / mejoras</span>
+              <small>Activas por carrera</small>
+            </div>
+            <snk-shop .state=${this.economy} @snk:economy-change=${this.#syncEconomy}></snk-shop>
+          </section>
+
+          <footer class="lobby-block actions lobby-actions">
+            <!-- TEMARIO 1.3.3 EVENTOS Y LISTENERS: @click enlaza la accion al metodo privado #start. -->
+            <button class="primary lobby-start" type="button" @click=${this.#start}>Iniciar</button>
+            <!-- Listener Lit: actualiza pantalla sin manipular DOM imperativamente. -->
+            <button class="lobby-ranking" type="button" @click=${() => { this.screen = 'ranking'; }}>Ranking</button>
+          </footer>
         </div>
       </section>
     `;
@@ -171,34 +277,86 @@ export class SnkApp extends LitElement {
       titan_caught: 'Titan en contacto',
       no_lives: 'Sin vida'
     }[this.gameOverReason] || 'Mision fallida');
+
+    if (!isWin) {
+      // La pantalla de derrota recibe datos finales como propiedades y devuelve eventos de navegacion.
+      return html`
+        <arcade-game-over
+          .distance=${this.finalScore}
+          .coins=${this.rewardCoins}
+          .reason=${message}
+          @view-ranking=${this.#showRanking}
+        ></arcade-game-over>
+      `;
+    }
+
     return html`
-      <section class="overlay">
-        <div class="menu">
-          <h2>${message}</h2>
-          <p>${isWin ? 'Ganaste la carrera' : 'Puntaje final'}: ${this.finalScore}</p>
-          <div class="coin-banner reward"><span>Recompensa</span><strong>+${this.rewardCoins}</strong></div>
-          <div class="coin-banner"><span>Total coins</span><strong>${this.economy.coins}</strong></div>
-          <snk-ranking></snk-ranking>
-          <snk-shop .state=${this.economy} @snk:economy-change=${this.#syncEconomy}></snk-shop>
-          <div class="actions">
-            <button class="primary" @click=${this.#start}>${isWin ? 'Jugar otra vez' : 'Reintentar'}</button>
-            <button @click=${this.#goMenu}>Menu</button>
-          </div>
+      <section class="overlay result-overlay">
+        <!-- TEMARIO 1.3.6 PERSONALIZAR WEB COMPONENTS: el padre configura la pantalla con propiedades. -->
+        <!-- currentRunData mantiene el contrato de ranking: score, coins de la carrera y dificultad. -->
+        <arcade-victory-screen
+          .currentRunData=${this.currentRunData || {
+            playerName: this.user?.username,
+            score: this.finalScore,
+            distance: this.finalScore,
+            coins: this.rewardCoins,
+            coinsCollected: this.rewardCoins,
+            difficulty: this.difficulty,
+            runId: this.runId
+          }}
+          .topPlayersData=${this.topPlayersData}
+          @play-again=${this.#start}
+          @back-menu=${this.#goMenu}
+        ></arcade-victory-screen>
+      </section>
+    `;
+  }
+
+  #renderVictoryIntro() {
+    return html`
+      <section class="victory-sequence victory-intro-screen" aria-label="Victoria">
+        <div class="victory-word">
+          ${[...'VICTORY'].map((char, index) => html`<span style="--i:${index}">${char}</span>`)}
         </div>
       </section>
     `;
   }
 
+  #renderVictoryVideo() {
+    // Video final con CustomEvent nativo @ended y skip con Enter gestionado globalmente.
+    return html`
+      <section class="victory-sequence victory-video-screen" aria-label="Final de victoria">
+        <video
+          id="finish-video"
+          class="victory-video"
+          src="/assets/video/finish-meta.mp4"
+          autoplay
+          muted
+          playsinline
+          preload="auto"
+          @ended=${this.#completeVictoryVideo}
+          @error=${this.#completeVictoryVideo}
+          @click=${this.#activateVictorySound}
+        ></video>
+        <div class="skip-hint"><kbd>Enter</kbd><span>Saltar video</span></div>
+      </section>
+    `;
+  }
+
+  #renderVictoryOutro() {
+    return html`<section class="victory-sequence victory-outro-screen" aria-label="Fin de victoria"></section>`;
+  }
+
   #renderRanking() {
+    // TEMARIO 1.3.6 PERSONALIZAR WEB COMPONENTS:
+    // Como lo hace: `.currentPlayer` cambia el resaltado visual dentro de <arcade-ranking-screen>.
+    // currentPlayer permite resaltar al usuario logueado en la tabla de high scores.
     return html`
       <section class="overlay">
-        <div class="menu">
-          <h2>Ranking</h2>
-          <snk-ranking></snk-ranking>
-          <div class="actions">
-            <button @click=${this.#goMenu}>Menu</button>
-          </div>
-        </div>
+        <arcade-ranking-screen
+          .currentPlayer=${this.user?.username || ''}
+          @back-menu=${this.#goMenu}
+        ></arcade-ranking-screen>
       </section>
     `;
   }
@@ -208,10 +366,12 @@ export class SnkApp extends LitElement {
   }
 
   #renderDifficultyButton(value, label) {
+    // Boton parametrizado: el atributo class depende de la propiedad reactiva difficulty.
     return html`<button class=${this.difficulty === value ? 'selected' : ''} @click=${() => { this.difficulty = value; }}>${label}</button>`;
   }
 
   #renderTitleLetters() {
+    // Construye letras separadas para animacion pixel-art sin usar imagenes.
     const lines = ['SNK', 'ULTIMO BASTION'];
     let index = 0;
     return html`
@@ -224,46 +384,100 @@ export class SnkApp extends LitElement {
   }
 
   #start = () => {
+    // Si no hay usuario, el flujo se redirige a autenticacion antes de iniciar gameplay.
     if (!this.user) {
       this.screen = 'auth';
       return;
     }
-    this.screen = 'running';
+    if (this.screen === 'start-transition') return;
+    this.#clearStartTransitionTimer();
+    this.#resetVictorySequence();
     this.finalScore = 0;
     this.rewardCoins = 0;
+    this.currentRunData = null;
+    this.topPlayersData = [];
     this.runId = crypto.randomUUID();
-    this.#playMusic(0.38);
-    engine.start(this.difficulty, this.#skillModifiers());
+    this.#primeVictoryAudio();
+    // Transicion de audio/pantalla: menu -> fade negro -> gameplay.
+    this.#pauseMenuMusic(true);
+    this.#pauseMusic(true);
+    this.screen = 'start-transition';
+    this.startTransitionTimer = window.setTimeout(() => {
+      this.startTransitionTimer = 0;
+      this.screen = 'running';
+      this.#playGameplayMusic();
+      // Se entrega al motor dificultad y modificadores comprados en tienda.
+      engine.start(this.difficulty, this.#skillModifiers());
+    }, 720);
   };
 
   #goMenu = () => {
+    // Salida segura al menu: detiene motor, timers y audio de gameplay.
     engine.stop();
+    this.#clearStartTransitionTimer();
+    this.#resetVictorySequence();
     this.#pauseMusic(true);
     this.screen = this.user ? 'menu' : 'auth';
+    this.#playMenuMusic();
   };
 
-  #jump = () => { if (this.screen === 'running') engine.jump(); };
-  #dash = () => { if (this.screen === 'running') engine.triggerDash(); };
+  #showRanking = () => {
+    this.screen = 'ranking';
+    this.#playMenuMusic();
+  };
+
+  #jump = () => {
+    // engine.jump() devuelve booleano para reproducir sonido solo si el salto fue valido.
+    if (this.screen === 'running' && engine.jump()) this.#playJumpSound();
+  };
+
+  #dash = () => {
+    // Dash tambien depende del motor: no suena si no hay gas suficiente.
+    if (this.screen === 'running' && engine.triggerDash()) this.#playDashSound();
+  };
   #pause = () => { if (this.screen === 'running' || this.screen === 'paused') engine.togglePause(); };
   #finishIntro = () => { this.screen = this.user ? 'menu' : 'auth'; };
-  #playIntroMusic = () => { this.#playMusic(0.16, true); };
+  #playMenuMusic = () => {
+    this.#pauseMusic(true);
+    this.#playAudio('menu-bgm', 0.16);
+  };
+  #playGameplayMusic = () => {
+    this.#pauseMenuMusic(true);
+    this.#playMusic(0.38);
+  };
+  #unlockMenuMusic = () => {
+    if (!['intro', 'auth', 'menu', 'game-over', 'win', 'ranking'].includes(this.screen)) return;
+    this.#playMenuMusic();
+  };
   #playHoverSound = () => { this.#playUiSound('hover'); };
   #startFromIntro = () => {
     this.#playUiSound('start');
     this.#finishIntro();
+    this.#playMenuMusic();
   };
 
-  #playMusic(volume = 0.38, markBlocked = false) {
-    const audio = this.renderRoot.querySelector('#bgm');
+  #playMusic(volume = 0.38) {
+    this.#playAudio('game-bgm', volume);
+  }
+
+  #playAudio(id, volume) {
+    const audio = this.renderRoot.querySelector(`#${id}`);
     if (!audio) return;
     audio.volume = volume;
     audio.play()
-      .then(() => { this.audioBlocked = false; })
-      .catch(() => { if (markBlocked) this.audioBlocked = true; });
+      .catch(() => {});
   }
 
   #pauseMusic(reset = false) {
-    const audio = this.renderRoot.querySelector('#bgm');
+    this.#pauseAudio('game-bgm', reset);
+  }
+
+  #pauseMenuMusic(reset = false) {
+    this.#pauseAudio('menu-bgm', reset);
+  }
+
+  #pauseAudio(id, reset = false) {
+    const audio = this.renderRoot.querySelector(`#${id}`);
     if (!audio) return;
     audio.pause();
     if (reset) audio.currentTime = 0;
@@ -288,23 +502,307 @@ export class SnkApp extends LitElement {
     osc.onended = () => ctx.close();
   }
 
-  #onGameOver = ({ detail }) => { this.#finishRun('game-over', detail.finalScore, detail.reason); };
+  #playJumpSound() {
+    const ctx = this.#createAudioContext();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.11);
+    osc.frequency.exponentialRampToValueAtTime(430, now + 0.18);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.24);
+    osc.onended = () => ctx.close();
+  }
 
-  #onGameWin = ({ detail }) => { this.#finishRun('win', detail.finalScore); };
+  #playDashSound() {
+    const ctx = this.#createAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    const noise = ctx.createBufferSource();
+    const noiseGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.22), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.18);
+    oscGain.gain.setValueAtTime(0.001, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.13, now + 0.012);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1800, now);
+    filter.frequency.exponentialRampToValueAtTime(520, now + 0.2);
+    filter.Q.setValueAtTime(8, now);
+    noise.buffer = buffer;
+    noiseGain.gain.setValueAtTime(0.001, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(oscGain).connect(ctx.destination);
+    noise.connect(filter).connect(noiseGain).connect(ctx.destination);
+    osc.start(now);
+    noise.start(now);
+    osc.stop(now + 0.22);
+    noise.stop(now + 0.22);
+    osc.onended = () => ctx.close();
+  }
 
-  async #finishRun(screen, score, reason = '') {
-    let reward = { awarded: 0, state: this.economy };
-    try {
-      reward = await economyService.awardRun({ runId: this.runId, score, difficulty: this.difficulty, won: screen === 'win' });
-    } catch (error) {
-      this.authError = error.message;
-    }
+  #onCoinCollected = () => {
+    this.#playCoinSound();
+  };
+
+  #playCoinSound() {
+    const ctx = this.#createAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.setValueAtTime(1320, now + 0.045);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.11, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+    osc.onended = () => ctx.close();
+  }
+
+  #createAudioContext() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    return AudioContext ? new AudioContext() : null;
+  }
+
+  #onGameOver = ({ detail }) => { this.#finishRun('game-over', detail); };
+
+  #onGameWin = ({ detail }) => { this.#finishRun('win', detail); };
+
+  async #finishRun(screen, result) {
+    // Normaliza datos finales del motor; acepta contratos antiguos y nuevos.
+    const score = Math.floor(Number(result?.finalScore ?? result) || 0);
+    const collectedCoins = Math.max(0, Math.floor(Number(
+      result?.monedasRecolectadas ?? result?.coinsCollected ?? result?.coins ?? 0
+    ) || 0));
+    const reason = result?.reason || '';
     this.finalScore = score;
     this.gameOverReason = reason;
-    this.rewardCoins = reward.awarded;
-    this.economy = reward.state;
-    this.#pauseMusic();
-    this.screen = screen;
+    this.rewardCoins = collectedCoins;
+    this.#pauseMusic(true);
+    if (screen === 'win') this.#startVictorySequence();
+    let reward = { awarded: collectedCoins, state: this.economy };
+    // La promesa serializa guardado/economia antes de mostrar ranking de victoria.
+    this.finishRunPromise = (async () => {
+      reward = await economyService.awardRun({
+        runId: this.runId,
+        score,
+        difficulty: this.difficulty,
+        won: screen === 'win',
+        coinsCollected: collectedCoins,
+        monedasRecolectadas: collectedCoins
+      });
+      const runCoins = Number(reward.awarded ?? collectedCoins) || 0;
+      this.rewardCoins = runCoins;
+      this.economy = reward.state;
+      if (screen === 'win') {
+        // En victoria se carga el Top 3 despues de guardar la carrera actual.
+        await this.#loadVictoryRanking({
+          playerName: this.user?.username,
+          userId: this.user?.id,
+          score,
+          distance: score,
+          // Punto critico del ranking: estas coins deben venir de monedasRecolectadasEnEstaPartida
+          // o del premio real de esta carrera. No pases una constante ni this.economy.coins,
+          // porque el ranking guarda coins del run, no el total acumulado de la cuenta.
+          coins: runCoins,
+          coinsCollected: runCoins,
+          monedasRecolectadas: runCoins,
+          difficulty: this.difficulty,
+          runId: this.runId
+        });
+      }
+    })().catch((error) => {
+      this.authError = error.message;
+    });
+    await this.finishRunPromise;
+    if (screen !== 'win') {
+      this.screen = screen;
+      this.#playMenuMusic();
+    }
+  }
+
+  #startVictorySequence() {
+    this.#clearVictoryTimer();
+    this.#stopVictoryVideo();
+    this.victoryVideoBlocked = false;
+    this.screen = 'victory-intro';
+    this.victoryTimer = window.setTimeout(() => {
+      this.screen = 'victory-video';
+      this.updateComplete.then(() => this.#playVictoryVideo());
+    }, 2600);
+  }
+
+  #playVictoryVideo = () => {
+    const video = this.renderRoot.querySelector('#finish-video');
+    if (!video) return;
+    video.muted = true;
+    video.volume = 0;
+    video.play()
+      .then(() => { this.#startVictorySoundtrack(); })
+      .catch(() => { this.victoryVideoBlocked = true; });
+  };
+
+  #activateVictorySound = () => {
+    this.#playVictoryVideo();
+    this.#startVictorySoundtrack();
+  };
+
+  #completeVictoryVideo = () => {
+    if (this.screen !== 'victory-video') return;
+    this.#clearVictoryTimer();
+    this.#stopVictorySoundtrack();
+    this.#stopVictoryVideo();
+    this.screen = 'victory-outro';
+    this.victoryTimer = window.setTimeout(async () => {
+      await this.finishRunPromise;
+      this.screen = 'win';
+      this.#playMenuMusic();
+    }, 850);
+  };
+
+  #onVictoryKeyDown = (event) => {
+    if (this.screen !== 'victory-video' || event.key.toLowerCase() !== 'enter') return;
+    event.preventDefault();
+    this.#completeVictoryVideo();
+  };
+
+  #stopVictoryVideo() {
+    const video = this.renderRoot.querySelector('#finish-video');
+    if (!video) return;
+    video.pause();
+    video.currentTime = 0;
+  }
+
+  #resetVictorySequence() {
+    this.#clearVictoryTimer();
+    this.#stopVictorySoundtrack();
+    this.#stopVictoryVideo();
+    this.victoryVideoBlocked = false;
+  }
+
+  #clearVictoryTimer() {
+    if (!this.victoryTimer) return;
+    window.clearTimeout(this.victoryTimer);
+    this.victoryTimer = 0;
+  }
+
+  #clearStartTransitionTimer() {
+    if (!this.startTransitionTimer) return;
+    window.clearTimeout(this.startTransitionTimer);
+    this.startTransitionTimer = 0;
+  }
+
+  #primeVictoryAudio() {
+    const ctx = this.#getVictoryAudioContext();
+    if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
+  }
+
+  async #startVictorySoundtrack() {
+    const ctx = this.#getVictoryAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') {
+      this.victoryVideoBlocked = true;
+      return;
+    }
+    this.#stopVictorySoundtrack();
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    const lead = ctx.createOscillator();
+    const leadGain = ctx.createGain();
+    const bass = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25];
+    const bassNotes = [130.81, 164.81, 196, 164.81];
+    master.gain.setValueAtTime(0.001, now);
+    master.gain.exponentialRampToValueAtTime(0.16, now + 0.08);
+    lead.type = 'square';
+    bass.type = 'triangle';
+    leadGain.gain.setValueAtTime(0.045, now);
+    bassGain.gain.setValueAtTime(0.08, now);
+    for (let i = 0; i < 140; i += 1) {
+      lead.frequency.setValueAtTime(notes[i % notes.length], now + i * 0.14);
+      if (i % 4 === 0) bass.frequency.setValueAtTime(bassNotes[(i / 4) % bassNotes.length], now + i * 0.14);
+    }
+    lead.connect(leadGain).connect(master);
+    bass.connect(bassGain).connect(master);
+    master.connect(ctx.destination);
+    lead.start(now);
+    bass.start(now);
+    this.victoryAudioStop = () => {
+      const stopAt = ctx.currentTime + 0.03;
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setValueAtTime(Math.max(0.001, master.gain.value), ctx.currentTime);
+      master.gain.exponentialRampToValueAtTime(0.001, stopAt);
+      lead.stop(stopAt);
+      bass.stop(stopAt);
+      window.setTimeout(() => master.disconnect(), 80);
+    };
+    this.victoryVideoBlocked = false;
+  }
+
+  #stopVictorySoundtrack() {
+    if (!this.victoryAudioStop) return;
+    this.victoryAudioStop();
+    this.victoryAudioStop = null;
+  }
+
+  #getVictoryAudioContext() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return null;
+    if (!this.victoryAudioContext || this.victoryAudioContext.state === 'closed') {
+      this.victoryAudioContext = new AudioContext();
+    }
+    return this.victoryAudioContext;
+  }
+
+  async #loadVictoryRanking(currentRunData) {
+    try {
+      // Consulta backend y reutiliza el mismo normalizador del ranking global.
+      const rawRankings = await rankingService.fetchRankings(50);
+      this.topPlayersData = processHighScores(rawRankings, 3);
+      this.currentRunData = {
+        ...currentRunData,
+        isPersonalRecord: this.#isPersonalRecord(rawRankings, currentRunData)
+      };
+    } catch {
+      this.topPlayersData = [];
+      this.currentRunData = {
+        ...currentRunData,
+        isPersonalRecord: false
+      };
+    }
+  }
+
+  #isPersonalRecord(rawRankings, currentRunData) {
+    // Compara la carrera actual contra carreras anteriores del mismo usuario.
+    const currentPlayer = String(currentRunData.playerName || '').trim().toLowerCase();
+    const currentRunId = String(currentRunData.runId || '');
+    const previousBest = (Array.isArray(rawRankings) ? rawRankings : [])
+      .filter((item) => String(item.playerName || '').trim().toLowerCase() === currentPlayer)
+      .filter((item) => String(item.runId || '') !== currentRunId)
+      .reduce((best, item) => Math.max(best, Number(item.score ?? item.distance) || 0), 0);
+
+    return Number(currentRunData.score) > previousBest;
   }
 
   #syncEconomy = ({ detail }) => { this.economy = detail; };
@@ -326,6 +824,7 @@ export class SnkApp extends LitElement {
 
   async #restoreSession() {
     try {
+      // Carga sesion persistida desde backend/local service para entrar directo al menu.
       const session = await economyService.loadSession();
       this.#applySession(session);
     } catch {
@@ -336,27 +835,27 @@ export class SnkApp extends LitElement {
 
   async #submitAuth(event) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    // El detalle del CustomEvent viene de arcade-login/register-screen.
     this.isLoading = true;
     this.authError = '';
     try {
-      const credentials = {
-        username: data.get('username'),
-        password: data.get('password')
-      };
+      const credentials = event.detail;
       const session = this.authMode === 'register'
         ? await economyService.register(credentials)
         : await economyService.login(credentials);
       this.#applySession(session);
-      form.reset();
       this.screen = 'menu';
+      this.#playMenuMusic();
     } catch (error) {
       this.authError = error.message;
     } finally {
       this.isLoading = false;
     }
   }
+
+  #switchAuthView = ({ detail }) => {
+    this.#setAuthMode(detail.mode);
+  };
 
   #setAuthMode(mode) {
     this.authMode = mode;
@@ -371,11 +870,15 @@ export class SnkApp extends LitElement {
   }
 
   #applySession(session) {
+    // Estado minimo compartido por lobby, tienda y ranking.
     this.user = session.user;
     this.economy = session.economy;
   }
 }
 
 if (!customElements.get('snk-app')) {
+  // TEMARIO 1.2.1 CUSTOM ELEMENTS:
+  // Como lo hace: registra la clase SnkApp para habilitar la etiqueta <snk-app>.
+  // Registro del Custom Element autonomo principal.
   customElements.define('snk-app', SnkApp);
 }

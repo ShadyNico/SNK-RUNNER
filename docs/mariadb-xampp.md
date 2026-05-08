@@ -18,7 +18,7 @@ Ese script crea:
 
 ## 2. Configurar variables de entorno
 
-Copia `.env.example` como `.env` y ajusta:
+Crea un archivo `.env` en la raiz del proyecto y ajusta:
 
 ```env
 DB_HOST=127.0.0.1
@@ -26,7 +26,12 @@ DB_PORT=3306
 DB_USER=root
 DB_PASSWORD=
 DB_NAME=snk_runner
-JWT_SECRET=usa_un_secreto_largo_y_privado
+
+# Firma los JWT de sesion enviados en cookie httpOnly.
+# Cambiar por un valor unico y privado si el proyecto se publica.
+JWT_SECRET=snk_runner_xampp_local_jwt_secret_2026
+JWT_EXPIRES_IN=2h
+COOKIE_SECURE=false
 ```
 
 En XAMPP, el usuario inicial suele ser `root` sin contrasena. Para entregar el proyecto esta bien en local, pero para produccion debes usar un usuario MariaDB con contrasena y permisos limitados.

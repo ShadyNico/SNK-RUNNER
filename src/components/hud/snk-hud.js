@@ -9,6 +9,7 @@ export class SnkHud extends LitElement {
     lives: { state: true },
     maxLives: { state: true },
     score: { state: true },
+    coinsCollected: { state: true },
     progress: { state: true },
     targetScore: { state: true },
     titanGap: { state: true },
@@ -21,6 +22,7 @@ export class SnkHud extends LitElement {
     this.lives = 3;
     this.maxLives = 3;
     this.score = 0;
+    this.coinsCollected = 0;
     this.progress = 0;
     this.targetScore = 0;
     this.titanGap = 72;
@@ -59,6 +61,10 @@ export class SnkHud extends LitElement {
           <div class="bar"><div class="goal" style="width:${this.progress}%"></div></div>
           <div class="mission-value">${this.score}/${this.targetScore}</div>
         </div>
+        <div class="coins hud-card hud-card--coins">
+          <div class="label">Coins</div>
+          <div class="coin-count"><span class="coin-icon"></span>${this.coinsCollected}</div>
+        </div>
         <div class="score">${this.score}</div>
       </div>
       ${this.activeSkills.length ? html`<div class="skills">Habilidades: ${this.activeSkills.length}</div>` : ''}
@@ -71,6 +77,7 @@ export class SnkHud extends LitElement {
     this.lives = detail.lives;
     this.maxLives = detail.livesMax || this.lives || 3;
     this.score = detail.score;
+    this.coinsCollected = detail.coinsCollected || detail.monedasRecolectadas || 0;
     this.progress = Math.round(detail.progress);
     this.targetScore = detail.targetScore || 0;
     this.titanGap = detail.titanGap;
