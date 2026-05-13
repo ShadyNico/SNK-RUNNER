@@ -50,11 +50,28 @@ export const stageStyles = css`
   .ground {
     z-index: 3;
     top: auto;
-    height: 24%;
+    height: 31%;
     background:
-      linear-gradient(180deg, rgba(36, 28, 22, 0.08), rgba(20, 18, 15, 0.88)),
+      linear-gradient(180deg, rgba(36, 28, 22, 0.08), rgba(20, 18, 15, 0.9)),
+      linear-gradient(135deg, transparent 0 18%, rgba(10, 7, 6, 0.88) 18% 22%, transparent 22% 100%) 0 10% / 18rem 55%,
+      linear-gradient(45deg, transparent 0 20%, rgba(116, 57, 31, 0.74) 20% 35%, transparent 35% 100%) 5rem 28% / 20rem 52%,
       repeating-linear-gradient(90deg, #3c352d 0 44px, #2a241f 44px 88px);
     border-top: 4px solid rgba(212, 160, 23, 0.42);
+    box-shadow: inset 0 18px 22px rgba(0, 0, 0, 0.42);
+  }
+
+  .ground::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 58%;
+    height: 58%;
+    background:
+      linear-gradient(90deg, transparent 0 6%, rgba(27, 19, 15, 0.94) 6% 20%, transparent 20% 27%, rgba(38, 24, 17, 0.9) 27% 46%, transparent 46% 54%, rgba(29, 20, 16, 0.92) 54% 72%, transparent 72% 100%),
+      repeating-linear-gradient(90deg, rgba(184, 119, 66, 0.28) 0 10px, rgba(45, 26, 17, 0.3) 10px 22px);
+    clip-path: polygon(0 72%, 7% 42%, 16% 70%, 24% 34%, 36% 72%, 45% 28%, 56% 73%, 68% 36%, 77% 70%, 88% 26%, 100% 68%, 100% 100%, 0 100%);
+    opacity: 0.82;
   }
 
   .content {

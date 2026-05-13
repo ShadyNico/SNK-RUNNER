@@ -30,17 +30,84 @@ export const obstacleStyles = css`
   }
 
   .platform {
+    --tile-main: #9f3f24;
+    --tile-dark: #4f2119;
+    --tile-light: #cf7342;
+    --beam: #2a160b;
+    --scar-x: 69%;
     width: calc(var(--world-width) * 1vw);
     height: calc(var(--world-height) * 0.62vh);
-    border: 3px solid #2a160b;
+    border: 0;
+    isolation: isolate;
+    transform: translateY(calc(var(--world-bottom) * -0.62vh)) rotate(var(--roof-tilt));
+    clip-path: polygon(0 18%, 4% 0, 92% 0, 100% 26%, 97% 100%, 3% 100%);
     background:
-      linear-gradient(180deg, rgba(245, 242, 235, 0.22), rgba(0, 0, 0, 0) 42%),
-      repeating-linear-gradient(90deg, transparent 0 34px, rgba(42, 22, 11, 0.78) 34px 38px),
-      repeating-linear-gradient(0deg, #b8672b 0 15px, #87451e 15px 19px);
+      linear-gradient(135deg, transparent 0 9%, rgba(12, 8, 6, 0.74) 9% 13%, transparent 13% 100%),
+      radial-gradient(circle at var(--scar-x) 62%, rgba(13, 10, 9, 0.82) 0 7%, transparent 8%),
+      linear-gradient(180deg, rgba(255, 230, 174, 0.28), rgba(255, 230, 174, 0) 28%),
+      repeating-linear-gradient(90deg, transparent 0 22px, rgba(19, 12, 9, 0.42) 22px 26px),
+      repeating-linear-gradient(0deg, var(--tile-light) 0 9px, var(--tile-main) 9px 18px, var(--tile-dark) 18px 22px);
     box-shadow:
-      inset 0 4px 0 rgba(255, 214, 124, 0.44),
-      inset 0 -5px 0 rgba(68, 30, 12, 0.72),
-      0 8px 0 rgba(13, 13, 13, 0.54);
+      inset 0 5px 0 rgba(255, 223, 158, 0.28),
+      inset 0 -7px 0 rgba(28, 15, 10, 0.88),
+      0 8px 0 rgba(10, 7, 6, 0.88),
+      0 15px 14px rgba(0, 0, 0, 0.52);
+  }
+
+  .platform::before,
+  .platform::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .platform::before {
+    left: 8%;
+    right: 10%;
+    top: -24%;
+    height: 42%;
+    background:
+      linear-gradient(90deg, transparent 0 10%, var(--beam) 10% 14%, transparent 14% 42%, var(--beam) 42% 47%, transparent 47% 78%, var(--beam) 78% 84%, transparent 84%),
+      linear-gradient(180deg, #3b2115 0 38%, #1b100b 38% 100%);
+    clip-path: polygon(0 100%, 6% 24%, 14% 100%, 44% 18%, 58% 100%, 84% 0, 100% 100%);
+    opacity: 0.96;
+  }
+
+  .platform::after {
+    right: 11%;
+    top: -54%;
+    width: clamp(14px, 1.7vw, 28px);
+    height: 72%;
+    background:
+      linear-gradient(90deg, rgba(255, 235, 181, 0.2), transparent 34%),
+      repeating-linear-gradient(0deg, #593322 0 9px, #2c1912 9px 12px);
+    box-shadow: -0.45vw 0.42vh 0 -0.12vw rgba(24, 15, 12, 0.92);
+    clip-path: polygon(8% 0, 100% 8%, 92% 100%, 0 92%);
+  }
+
+  .roof-slate {
+    --tile-main: #53575c;
+    --tile-dark: #25292e;
+    --tile-light: #81878b;
+    --beam: #1a1210;
+  }
+
+  .roof-timber {
+    --tile-main: #7c4a28;
+    --tile-dark: #32190f;
+    --tile-light: #b06a34;
+    --beam: #1e1009;
+  }
+
+  .damage-2 {
+    --scar-x: 57%;
+    clip-path: polygon(0 26%, 6% 0, 36% 3%, 42% 16%, 50% 0, 93% 0, 100% 34%, 95% 100%, 5% 100%);
+  }
+
+  .damage-3 {
+    --scar-x: 43%;
+    clip-path: polygon(0 12%, 7% 0, 24% 0, 30% 20%, 39% 0, 75% 5%, 86% 0, 100% 30%, 96% 100%, 3% 100%);
   }
 
   .gas {

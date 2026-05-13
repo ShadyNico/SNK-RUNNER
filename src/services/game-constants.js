@@ -26,7 +26,7 @@ export const InputEvents = Object.freeze({
 
 export const DEFAULT_CONFIG = Object.freeze({
   gravity: 0.34,
-  jumpVelocity: 5.4,
+  jumpVelocity: 5.85,
   groundY: 0,
   playerX: 18,
   playerWidth: 8,
@@ -61,13 +61,15 @@ export const DEFAULT_CONFIG = Object.freeze({
   barrelBreakFrames: 18,
   obstacleSpawnMin: 52,
   obstacleSpawnMax: 92,
-  platformMinWidth: 16,
-  platformMaxWidth: 34,
-  platformHeight: 5,
-  platformMinY: 10,
-  platformMidY: 22,
-  platformHighY: 28,
-  platformMaxY: 40,
+  platformMinWidth: 24,
+  platformMaxWidth: 46,
+  platformHeight: 7,
+  platformMinY: 11,
+  platformMidY: 23,
+  platformHighY: 26,
+  platformMaxY: 36,
+  platformClusterGapMin: 10,
+  platformClusterGapMax: 17,
   gasPickupWidth: 7,
   gasPickupHeight: 10,
   gasPickupAmount: 24,
@@ -86,8 +88,8 @@ export const DIFFICULTY_CONFIGS = Object.freeze({
     targetScore: 240,
     gasDrainRate: 0.014,
     titanCatchSpeed: 0.28,
-    obstacleSpawnMin: 62,
-    obstacleSpawnMax: 108
+    obstacleSpawnMin: 58,
+    obstacleSpawnMax: 98
   }),
   soldado: Object.freeze({
     label: 'Soldado',
@@ -96,8 +98,8 @@ export const DIFFICULTY_CONFIGS = Object.freeze({
     targetScore: 300,
     gasDrainRate: 0.018,
     titanCatchSpeed: 0.35,
-    obstacleSpawnMin: 52,
-    obstacleSpawnMax: 92
+    obstacleSpawnMin: 48,
+    obstacleSpawnMax: 82
   }),
   veterano: Object.freeze({
     label: 'Veterano',
@@ -106,7 +108,7 @@ export const DIFFICULTY_CONFIGS = Object.freeze({
     targetScore: 360,
     gasDrainRate: 0.022,
     titanCatchSpeed: 0.42,
-    obstacleSpawnMin: 44,
-    obstacleSpawnMax: 78
+    obstacleSpawnMin: 42,
+    obstacleSpawnMax: 72
   })
 });

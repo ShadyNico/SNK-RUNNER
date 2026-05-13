@@ -75,12 +75,12 @@ export class SnkObstacles extends LitElement {
   #itemStyle(item) {
     // Se usan custom properties CSS para que el archivo de estilos controle
     // escala y animacion mientras JS conserva coordenadas logicas del mundo.
-    return `left:${item.x}%; --world-bottom:${this.#visualBottom(item)}; --world-width:${item.width || 8}; --world-height:${item.height || 4};`;
+    return `left:${item.x}%; --world-bottom:${this.#visualBottom(item)}; --world-width:${item.width || 8}; --world-height:${item.height || 4}; --roof-tilt:${item.tilt || 0}deg; --damage:${item.damageLevel || 1};`;
   }
 
   #itemClass(item) {
     // La clase semantica por tipo permite que CSS dibuje cada entidad con skin arcade.
-    return `world-item ${item.type || 'barrel'} ${item.broken ? 'broken' : ''}`;
+    return `world-item ${item.type || 'barrel'} ${item.roofVariant || ''} damage-${item.damageLevel || 1} ${item.broken ? 'broken' : ''}`;
   }
 
   #visualBottom(item) {

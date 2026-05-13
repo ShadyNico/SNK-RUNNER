@@ -276,21 +276,26 @@ class GameEngine extends EventTarget {
 
   #nextSpawnType() {
     if (this.#spawnCount % 7 === 0) return 'gas';
-    if (this.#spawnCount % 2 === 0) return 'platform';
     if (this.#spawnCount % 5 === 0) return 'coins';
+    // El loop prioriza tejados para que la carrera se sienta como juego de plataformas:
+    // dos de cada tres spawns son techos y el resto mantiene barriles/recursos.
+    if (this.#spawnCount % 3 !== 1 || Math.random() > 0.42) return 'platform';
     return 'barrel';
   }
 
   #spawnPlatformCluster() {
     const c = this.#config;
-    const platformCount = Math.random() > 0.72 ? 2 : 1;
+    const platformCount = this.#spawnCount % 6 === 0 || Math.random() > 0.58 ? 2 : 1;
     let nextX = 108;
+    let previousY = null;
     for (let index = 0; index < platformCount; index += 1) {
-      // Las rutas altas premian saltos/dash con arcos de monedas.
+      // Las rutas altas premian saltos/dash, pero las alturas se escalonan para que
+      // haya una lectura clara de plataformas y no saltos imposibles.
       const isHighRoute = this.#spawnCount % 4 === 0 || Math.random() > 0.54;
-      const y = isHighRoute
+      const targetY = isHighRoute
         ? this.#randomBetween(c.platformHighY, c.platformMaxY)
         : this.#randomBetween(c.platformMinY, c.platformMidY);
+      const y = previousY === null ? targetY : this.#clamp(targetY, previousY - 9, previousY + 8);
       const width = this.#randomBetween(c.platformMinWidth, c.platformMaxWidth);
       const platform = {
         id: crypto.randomUUID(),
@@ -298,13 +303,17 @@ class GameEngine extends EventTarget {
         x: nextX,
         y,
         width,
-        height: c.platformHeight,
+        height: c.platformHeight + this.#randomBetween(-1.2, 1.6),
         highRoute: isHighRoute,
+        roofVariant: this.#randomRoofVariant(),
+        damageLevel: this.#randomInt(1, 3),
+        tilt: this.#randomBetween(-1.4, 1.4).toFixed(2),
         hit: false
       };
       this.#obstacles.push(platform);
       this.#spawnCoinArc(platform, isHighRoute ? this.#randomInt(4, c.coinArcMax) : this.#randomInt(c.coinArcMin, 4));
-      nextX += width + this.#randomBetween(14, 22);
+      previousY = y;
+      nextX += width + this.#randomBetween(c.platformClusterGapMin, c.platformClusterGapMax);
     }
   }
 
@@ -563,6 +572,15 @@ class GameEngine extends EventTarget {
 
   #solidPlatforms() {
     return this.#obstacles.filter((item) => item.type === 'platform' && !item.hit);
+  }
+
+  #randomRoofVariant() {
+    const variants = ['roof-red', 'roof-slate', 'roof-timber'];
+    return variants[this.#randomInt(0, variants.length - 1)];
+  }
+
+  #clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
   }
 
   #randomBetween(min, max) {
