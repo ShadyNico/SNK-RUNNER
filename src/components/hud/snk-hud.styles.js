@@ -22,6 +22,8 @@ export const hudStyles = css`
   }
 
   .hud-card {
+    min-width: 0;
+    box-sizing: border-box;
     padding: 8px 10px;
     border: 2px solid var(--hud-accent);
     background: rgba(0, 0, 0, 0.68);
@@ -31,6 +33,7 @@ export const hudStyles = css`
   }
 
   .meter {
+    width: 100%;
     max-width: 320px;
   }
 
@@ -111,21 +114,72 @@ export const hudStyles = css`
   }
 
   .bar {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
     height: 20px;
     border: 2px solid #f5f2eb;
     background: rgba(0, 0, 0, 0.45);
   }
 
   .fill {
+    max-width: 100%;
     height: 100%;
     background: linear-gradient(90deg, #75d6ff, #f5f2eb);
   }
 
   .goal {
+    max-width: 100%;
     height: 100%;
     background:
       repeating-linear-gradient(90deg, rgba(13, 13, 13, 0.16) 0 4px, transparent 4px 8px),
       linear-gradient(90deg, #d4a017, #f5f2eb);
+  }
+
+  @media (max-width: 920px) {
+    .panel {
+      grid-template-columns: minmax(124px, 1fr) minmax(104px, auto) minmax(156px, 1fr) minmax(96px, auto);
+      gap: 10px;
+    }
+
+    .score {
+      grid-column: 1 / -1;
+      min-width: 0;
+      text-align: right;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .panel {
+      top: max(10px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    .hud-card {
+      padding: 7px 8px;
+    }
+
+    .mission {
+      min-width: 0;
+    }
+
+    .hud-card--coins {
+      min-width: 0;
+    }
+
+    .label {
+      font-size: 12px;
+    }
+
+    .score {
+      grid-column: 1 / -1;
+      font-size: 18px;
+    }
   }
 
   .label--pixel {

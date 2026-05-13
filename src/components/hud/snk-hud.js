@@ -6,6 +6,7 @@ export class SnkHud extends LitElement {
   static styles = hudStyles;
   static properties = {
     gas: { state: true },
+    gasMax: { state: true },
     lives: { state: true },
     maxLives: { state: true },
     score: { state: true },
@@ -19,6 +20,7 @@ export class SnkHud extends LitElement {
   constructor() {
     super();
     this.gas = 100;
+    this.gasMax = 100;
     this.lives = 3;
     this.maxLives = 3;
     this.score = 0;
@@ -40,11 +42,14 @@ export class SnkHud extends LitElement {
   }
 
   render() {
+    const gasPercent = this.#meterPercent(this.gas, this.gasMax);
+    const progressPercent = this.#meterPercent(this.progress, 100);
+
     return html`
       <div class="panel">
         <div class="meter hud-card hud-card--gas">
           <div class="label">Gas ODM</div>
-          <div class="bar"><div class="fill" style="width:${this.gas}%"></div></div>
+          <div class="bar"><div class="fill" style="width:${gasPercent}%"></div></div>
         </div>
         <div class="life hud-card hud-card--life">
           <div class="label">Vida</div>
@@ -58,7 +63,7 @@ export class SnkHud extends LitElement {
             </div>
             <div class="mission-percent">${this.progress}%</div>
           </div>
-          <div class="bar"><div class="goal" style="width:${this.progress}%"></div></div>
+          <div class="bar"><div class="goal" style="width:${progressPercent}%"></div></div>
           <div class="mission-value">${this.score}/${this.targetScore}</div>
         </div>
         <div class="coins hud-card hud-card--coins">
@@ -74,6 +79,7 @@ export class SnkHud extends LitElement {
 
   #onTick = ({ detail }) => {
     this.gas = Math.max(0, Math.round(detail.gas));
+    this.gasMax = Math.max(1, Math.round(detail.gasMax || 100));
     this.lives = detail.lives;
     this.maxLives = detail.livesMax || this.lives || 3;
     this.score = detail.score;
@@ -83,6 +89,12 @@ export class SnkHud extends LitElement {
     this.titanGap = detail.titanGap;
     this.activeSkills = detail.activeSkills || [];
   };
+
+  #meterPercent(value, max) {
+    const safeValue = Number(value) || 0;
+    const safeMax = Math.max(1, Number(max) || 1);
+    return Math.min(100, Math.max(0, (safeValue / safeMax) * 100));
+  }
 }
 
 if (!customElements.get('snk-hud')) {

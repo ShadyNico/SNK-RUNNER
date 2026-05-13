@@ -1,5 +1,18 @@
 import { InputEvents } from './game-constants.js';
 
+function isEditableEvent(event) {
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
+
+  return path.some((target) => {
+    if (!(target instanceof Element)) return false;
+    const tagName = target.tagName.toLowerCase();
+    return tagName === 'input'
+      || tagName === 'textarea'
+      || tagName === 'select'
+      || target.isContentEditable;
+  });
+}
+
 class InputHandler extends EventTarget {
   #startX = 0;
   #startY = 0;
@@ -21,6 +34,8 @@ class InputHandler extends EventTarget {
   }
 
   #onKeyDown = (event) => {
+    if (event.defaultPrevented || isEditableEvent(event)) return;
+
     const key = event.key.toLowerCase();
     if ([' ', 'arrowup', 'w'].includes(key)) this.#emit(InputEvents.JUMP, event);
     if (['d', 'z', 'x', 'arrowright'].includes(key)) this.#emit(InputEvents.DASH, event);
@@ -28,6 +43,8 @@ class InputHandler extends EventTarget {
   };
 
   #onTouchStart = (event) => {
+    if (event.defaultPrevented || isEditableEvent(event)) return;
+
     const touch = event.changedTouches[0];
     this.#startX = touch.clientX;
     this.#startY = touch.clientY;
@@ -35,6 +52,8 @@ class InputHandler extends EventTarget {
   };
 
   #onTouchEnd = (event) => {
+    if (event.defaultPrevented || isEditableEvent(event)) return;
+
     const touch = event.changedTouches[0];
     const deltaY = this.#startY - touch.clientY;
     const isSwipeUp = deltaY > 40;

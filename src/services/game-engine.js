@@ -606,6 +606,7 @@ class GameEngine extends EventTarget {
       state: this.#state,
       speed: this.#speed,
       gas: this.#gas,
+      gasMax: this.#config.gasMax,
       lives: this.#lives,
       livesMax: this.#config.livesMax,
       titanGap: this.#titanGap,
